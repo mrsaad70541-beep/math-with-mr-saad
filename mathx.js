@@ -26,6 +26,11 @@ window.MATHX = (function () {
     return body.split(/\]\s*[،,]\s*\[/).map((r) => r.replace(/^\[|\]$/g, '')).map(cells);
   }
 
+  // spoken equivalent for assistive tech: strips markup, speaks rows and entries
+  function spoken(kind, rs) {
+    const t = (x) => String(x).replace(/<[^>]*>/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '').replace(/"/g, '');
+    return kind + (rs.length > 1 ? ' ' + rs.length + ' صفوف' : '') + ': ' + rs.map((r, i) => (rs.length > 1 ? 'الصف ' + (i + 1) + ' ' : '') + r.map(t).join('، ')).join('؛ ');
+  }
   function grid(rs, cls, lb, rb) {
     if (!rs.length) return null;
     const ncol = rs[0].length;
@@ -33,7 +38,7 @@ window.MATHX = (function () {
     const g = '<span class="mxg" style="grid-template-columns:repeat(' + ncol + ',auto)">'
       + rs.map((r) => r.map((c) => '<span class="mxc">' + c + '</span>').join('')).join('')
       + '</span>';
-    return '<span class="mx ' + cls + '" dir="rtl"><span class="mxb mx1"></span>' + g + '<span class="mxb mx2"></span></span>';
+    return '<span class="mx ' + cls + '" dir="rtl" role="img" aria-label="' + spoken(cls === 'mxdet' ? 'محددة' : (ncol === 1 ? 'متجه عمودي' : 'مصفوفة'), rs) + '"><span class="mxb mx1" aria-hidden="true"></span>' + g + '<span class="mxb mx2" aria-hidden="true"></span></span>';
   }
 
   function render(t) {
@@ -53,7 +58,7 @@ window.MATHX = (function () {
       if (cs.length < 2) return m0;
       const g = '<span class="mxg" style="grid-template-columns:repeat(' + cs.length + ',auto)">'
         + cs.map((c) => '<span class="mxc">' + c + '</span>').join('') + '</span>';
-      return '<span class="mx mxvec" dir="rtl"><span class="mxvb">⟨</span>' + g + '<span class="mxvb">⟩</span></span>';
+      return '<span class="mx mxvec" dir="rtl" role="img" aria-label="' + spoken('متجه', [cs]) + '"><span class="mxvb">⟨</span>' + g + '<span class="mxvb">⟩</span></span>';
     });
     return t;
   }
