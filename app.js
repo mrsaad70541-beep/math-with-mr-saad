@@ -1220,7 +1220,7 @@ function readerVid(ed, url) {
 }
 function readerHref(pg) {
   if (!(pg.pno > 0) || !pg.pdf) return ''; // curPages() expansion drops ed: the active edition is bkEd()
-  return 'reader/pdfview.html#book=' + (CURBK || 'main') + '&v=' + readerVid(CURBK ? bkEd() : (pg.ed || ''), pg.pdf) + '&page=' + pg.pno;
+  return 'reader/pdfview.html?v=2#book=' + (CURBK || 'main') + '&v=' + readerVid(CURBK ? bkEd() : (pg.ed || ''), pg.pdf) + (pg.cid && /^[\w-]{1,40}$/.test(pg.cid) ? '&c=' + pg.cid : '') + '&page=' + pg.pno;
 }
 function bkUrl(n, ed) {
   if (!CURBK) return '#/book/' + n;

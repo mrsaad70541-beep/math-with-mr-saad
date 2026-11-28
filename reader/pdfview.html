@@ -6,6 +6,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>قارئ الكتاب — رياضيات مع مستر سعد</title>
 <link rel="stylesheet" href="fonts.css">
+<link rel="stylesheet" href="../mathrender.css?v=1">
 <style>
 :root { --navy:#102B49; --gold:#E8A33D; --ink:#1c2b3a; --mut:#5b6b7c; --line:#e3e8ee; }
 * { box-sizing: border-box; }
@@ -21,8 +22,8 @@ body { margin:0; font-family:'Alexandria',Tahoma,sans-serif; background:#f4f6f9;
 #bar .sep { flex:1 1 100%; height:0; }
 #prog { height:4px; background:#ffffff33; flex:1 1 100%; border-radius:2px; overflow:hidden; }
 #prog i { display:block; height:100%; background:var(--gold); width:0; transition:width .3s; }
-#stage { display:flex; justify-content:center; padding:14px 8px 80px; min-height:70vh; }
-canvas { background:#fff; box-shadow:0 2px 14px #0002; max-width:none; }
+#stage { display:flex; justify-content:center; align-items:flex-start; padding:14px 8px 80px; min-height:70vh; }
+canvas { direction:ltr; background:#fff; box-shadow:0 2px 14px #0002; max-width:none; }
 #side { position:fixed; inset-inline-start:0; top:0; bottom:0; width:min(320px,90vw); background:#fff; box-shadow:0 0 18px #0003; padding:14px; overflow:auto; transform:translateX(105%); transition:transform .25s; z-index:9; }
 #side.open { transform:none; }
 #side h3 { margin:4px 0 10px; font-size:15px; color:var(--navy); }
@@ -40,6 +41,9 @@ body.unavail #bar button, body.unavail #bar input, body.unavail #q, body.unavail
 .sideHead { display:flex; justify-content:flex-start; }
 .sideClose { font:inherit; border:0; background:#eee; border-radius:8px; width:30px; height:30px; cursor:pointer; }
 .sideBtn { font:inherit; padding:6px 14px; border:0; border-radius:8px; background:var(--navy); color:#fff; cursor:pointer; }
+.pqok { color:#15803d; }
+.pqno { color:#b91c1c; }
+.sideBtn.pqpick { outline:2px solid var(--navy); }
 .sideBtn.alt { background:#eee; color:var(--ink); }
 </style>
 </head>
@@ -54,6 +58,7 @@ body.unavail #bar button, body.unavail #bar input, body.unavail #q, body.unavail
   <button id="fit">ملاءمة العرض</button>
   <button id="bm" title="إشارة مرجعية">☆</button>
   <button id="notes">ملاحظات</button>
+  <button id="pq" hidden>أسئلة الصفحة</button>
   <button id="idx">الفهرس</button>
   <button id="share">مشاركة الصفحة</button>
   <div id="prog"><i></i></div>
@@ -62,6 +67,8 @@ body.unavail #bar button, body.unavail #bar input, body.unavail #q, body.unavail
 <div id="storeWarn" hidden>تعذر الحفظ المحلي — لن تُحفظ التفضيلات على هذا الجهاز.</div>
 <div id="stage"><canvas id="cv"></canvas></div>
 <div id="side"></div>
-<script type="module" src="pdfview.js"></script>
+<script src="../mathx.js?v=2"></script>
+<script src="../mruns.js?v=1"></script>
+<script type="module" src="pdfview.js?v=2"></script>
 </body>
 </html>
