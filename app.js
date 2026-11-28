@@ -429,15 +429,19 @@ function lessonOrder(g) { return g.lessons.map((l, i) => ({ l, i })).sort((x, y)
 function grade(gid) {
   const g = DATA.grades.find((x) => x.id === gid);
   let h = `<a class="back" href="#/manhag">‹ المنهج المصري</a><div class="section-title">${esc(g.title)} — الدروس</div>`;
-  const ordered = lessonOrder(g);
+  const hasTerms = !!(g._terms && Object.keys(g._terms).length);
+  const termOf = (l) => { const t = String(l.term || '').trim(); if (!t || !hasTerms) return null; for (const k in g._terms) if (g._terms[k].title === t) return g._terms[k]; return null; };
+  const ordered = lessonOrder(g).filter((o) => { const tm = termOf(o.l); return !(tm && tm.hide); });
   const hasUnits = (g._units && Object.keys(g._units).length) || ordered.some((o) => o.l.unit && String(o.l.unit).trim());
   const renderLesson = (o, pos) => {
     const l = o.l, i = o.i;
     if (l._gone) return `<div class="card"><span class="chip">${pos + 1}</span><span class="txt"><h2>درس غير متاح حاليًا</h2></span></div>`;
     return `<a class="card" href="${lHash(g, i)}"><span class="chip">${pos + 1}</span><span class="txt"><h2>${esc(l.title)}</h2><div class="sub">${esc(l.label)}</div></span><span class="arrow">‹</span></a>`;
   };
+  let pos = 0;
+  const renderBucket = (items) => {
   if (!hasUnits) {
-    ordered.forEach((o, pos) => { h += renderLesson(o, pos); });
+    items.forEach((o) => { h += renderLesson(o, pos++); });
   } else {
     const unitName = (l) => {
       if (l.unitId && g._units && g._units[l.unitId]) return { n: g._units[l.unitId].title, o: g._units[l.unitId].ord || 0 };
@@ -446,7 +450,7 @@ function grade(gid) {
       return t ? { n: t, o: 0 } : null;
     };
     const groups = [];
-    ordered.forEach((o) => {
+    items.forEach((o) => {
       const u = unitName(o.l);
       const key = u ? u.n : '';
       let gr = groups.find((x) => x.key === key);
@@ -454,11 +458,24 @@ function grade(gid) {
       gr.items.push(o);
     });
     groups.sort((a, b) => (a.ord - b.ord) || (a.key ? (b.key ? a.key.localeCompare(b.key, 'ar') : 1) : (b.key ? -1 : 0)));
-    let pos = 0;
     groups.forEach((gr) => {
       if (gr.key) h += `<div class="section-title" style="font-size:15px;margin-top:14px">${esc(gr.key)}</div>`;
-      gr.items.forEach((o) => { h += renderLesson(o, ++pos); });
+      gr.items.forEach((o) => { h += renderLesson(o, pos++); });
     });
+  }
+  };
+  if (!hasTerms) renderBucket(ordered);
+  else {
+    const tb = [];
+    ordered.forEach((o) => {
+      const tm = termOf(o.l); const t = String(o.l.term || '').trim();
+      const key = tm ? tm.title : t;
+      let b = tb.find((x) => x.key === key);
+      if (!b) { b = { key, ord: tm ? (tm.ord || 0) : (t ? 0 : 1e9), items: [] }; tb.push(b); }
+      b.items.push(o);
+    });
+    tb.sort((a, b) => (a.ord - b.ord) || (a.key ? (b.key ? a.key.localeCompare(b.key, 'ar') : -1) : (b.key ? 1 : 0)));
+    tb.forEach((b) => { if (b.key) h += `<div class="section-title" style="font-size:17px;margin-top:18px">${esc(b.key)}</div>`; renderBucket(b.items); });
   }
   h += `<div class="note">باقي دروس الصف قريبًا</div>`;
   return h;
@@ -1988,6 +2005,15 @@ if (__saq) {
           var six = ls.skills.indexOf(sv);
           if (p.remove === true) { if (six >= 0) { ls.skills.splice(six, 1); applied++; } return; }
           if (six < 0 && ls.skills.length < 20) { ls.skills.push(sv); applied++; }
+        } else if (it.type === 'term') {
+          var gtm = gradeOf(p.g);
+          if (!gtm || typeof p.tid !== 'string' || !/^[a-z0-9_-]{1,24}$/.test(p.tid) || typeof p.title !== 'string' || !p.title.trim()) return;
+          gtm._terms = gtm._terms || Object.create(null); // null prototype: reserved ids (__proto__, constructor) are plain own keys, never inherited
+          var tm = gtm._terms[p.tid] || (gtm._terms[p.tid] = { ord: 0 });
+          tm.title = p.title.trim().slice(0, 120);
+          var tmo = parseInt(p.ord, 10); tm.ord = (tmo >= 1 && tmo <= 999) ? tmo : 0;
+          tm.hide = p.hide === true;
+          applied++;
         }
       } catch (e) { /* one bad item never breaks the app */ }
     });
