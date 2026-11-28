@@ -26,6 +26,49 @@ function bookSlug(p) {
   }
   return 'main';
 }
+// Row 66: optional per-page questions authored by the owner in the book item: payload.pq = { "<page>": [ {id, q, o:[options], a:<index>, sol:<text>, vid:<https url>} ] }.
+// STRICT: an invalid question is REJECTED whole (never truncated or repaired) and reported in errors[] (also console.warn). Limits: q<=300, option<=120, 2-6 distinct options, sol<=600, 12 questions/page, 400 questions per book item.
+var PQ_MAX_Q = 400;
+function pqUrlOk(u) {
+  if (typeof u !== 'string' || u.length > 300 || /[\s"'<>]/.test(u)) return false;
+  try { var x = new URL(u); return x.protocol === 'https:' && !!x.hostname && !x.username && !x.password; } catch (e) { return false; }
+}
+function pqFp(q) { var s = q.q + '\u0001' + q.o.join('\u0002') + '\u0001' + q.a, h = 5381; for (var i = 0; i < s.length; i++) h = (Math.imul(h, 33) ^ s.charCodeAt(i)) | 0; return (h >>> 0).toString(36) + ':' + s.length; }
+function cleanPq(raw, errors) {
+  var out = {}, n = 0, bad = function (w) { if (errors) errors.push(w); };
+  if (raw == null) return out;
+  if (typeof raw !== 'object' || Array.isArray(raw)) { bad('pq must be an object keyed by page'); return out; }
+  var keys = Object.keys(raw);
+  for (var ki = 0; ki < keys.length; ki++) {
+    var k = keys[ki], pg = parseInt(k, 10);
+    if (!(pg >= 1 && pg <= 9999) || String(pg) !== k) { bad('page key ' + k + ' invalid'); continue; }
+    if (!Array.isArray(raw[k])) { bad('page ' + k + ': not a list'); continue; }
+    if (raw[k].length > 12) { bad('page ' + k + ': more than 12 questions, page rejected'); continue; }
+    var seen = Object.create(null), qs = []; // null-prototype: ids like constructor/toString/__proto__ are ordinary values
+    for (var i = 0; i < raw[k].length; i++) {
+      var x = raw[k][i], w = 'page ' + k + ' #' + (i + 1) + ': ';
+      if (n >= PQ_MAX_Q) { bad(w + 'over the ' + PQ_MAX_Q + ' question limit'); continue; }
+      if (!x || typeof x !== 'object') { bad(w + 'not an object'); continue; }
+      if (typeof x.id !== 'string' || !/^[A-Za-z0-9_-]{1,24}$/.test(x.id)) { bad(w + 'id invalid'); continue; }
+      if (seen[x.id]) { bad(w + 'duplicate id ' + x.id); continue; }
+      if (typeof x.q !== 'string' || !x.q.trim() || x.q.trim().length > 300) { bad(w + 'question text missing or over 300'); continue; }
+      if (!Array.isArray(x.o) || x.o.length < 2 || x.o.length > 6) { bad(w + 'needs 2 to 6 options'); continue; }
+      var os = x.o.map(function (o) { return typeof o === 'string' ? o.trim() : ''; });
+      if (os.some(function (o) { return !o || o.length > 120; })) { bad(w + 'option empty or over 120'); continue; }
+      var dup = new Set(), isDup = false; os.forEach(function (o) { if (dup.has(o)) isDup = true; dup.add(o); });
+      if (isDup) { bad(w + 'duplicate options'); continue; }
+      if (!(Number.isInteger(x.a) && x.a >= 0 && x.a < os.length)) { bad(w + 'answer index out of range'); continue; }
+      var sol = '';
+      if (x.sol != null) { if (typeof x.sol !== 'string' || x.sol.trim().length > 600) { bad(w + 'solution not text or over 600'); continue; } sol = x.sol.trim(); }
+      var vid = '';
+      if (x.vid != null && x.vid !== '') { if (!pqUrlOk(x.vid)) { bad(w + 'video link is not a valid https URL'); continue; } vid = x.vid; }
+      seen[x.id] = 1; n++;
+      qs.push({ id: x.id, q: x.q.trim(), o: os, a: x.a, sol: sol, vid: vid });
+    }
+    if (qs.length) out[pg] = qs;
+  }
+  return out;
+}
 function stableVid(ed, url) {
   var s = String(ed) + '|' + String(url), h1 = 0x811c9dc5, h2 = 5381;
   for (var i = 0; i < s.length; i++) { var c = s.charCodeAt(i); h1 ^= c; h1 = Math.imul(h1, 16777619); h2 = (Math.imul(h2, 33) ^ c) | 0; }
@@ -42,17 +85,21 @@ function buildManifest(items) {
     var b = by[slug] || (by[slug] = { id: slug, title: (typeof p.bk === 'string' && p.bk.trim()) ? p.bk.trim().slice(0, 80) : 'الكتاب', entries: [], no: 1e9 });
     var ord = Math.max(0, Math.min(999, parseInt(p.order, 10) || 0));
     if (ord <= b.no) { b.no = ord; if (typeof p.bk === 'string' && p.bk.trim()) b.title = p.bk.trim().slice(0, 80); }
+    var pqErrs = [];
     var ed = (typeof p.ed === 'string' && /^[0-9A-Za-z-]{1,24}$/.test(p.ed)) ? p.ed : '';
-    b.entries.push({ ed: ed, ord: ord, url: p.pdf, label: ed || 'الأساسي', t: p.t.trim().slice(0, 80) });
+    b.entries.push({ cid: String(it.id || ''), ed: ed, ord: ord, url: p.pdf, label: ed || 'الأساسي', t: p.t.trim().slice(0, 80), pq: cleanPq(p.pq, pqErrs), pqErr: pqErrs });
   });
   var books = Object.keys(by).map(function (k) { return by[k]; }).sort(function (a, b) { return a.no - b.no || (a.id < b.id ? -1 : 1); });
   books.forEach(function (b) {
     b.entries.sort(function (x, y) { return (x.ed < y.ed ? -1 : x.ed > y.ed ? 1 : 0) || x.ord - y.ord; });
     var seen = {}, vs = [];
     b.entries.forEach(function (e) {
-      var key = e.ed + '|' + e.url; if (seen[key]) return; seen[key] = 1;
-      vs.push({ v: stableVid(e.ed, e.url), label: e.label, url: e.url });
+      var key = e.ed + '|' + e.url;
+      if (seen[key]) { seen[key].alts.push({ cid: e.cid, pq: e.pq }); return; } // same edition+PDF: keep every item, select by content-item id
+      var vo = { v: stableVid(e.ed, e.url), label: e.label, url: e.url, pq: e.pq, alts: [{ cid: e.cid, pq: e.pq }] }; seen[key] = vo; vs.push(vo);
+      if (e.pqErr && e.pqErr.length && window.console) console.warn('PQ_INVALID', b.id, e.label, e.pqErr.slice(0, 20));
     });
+    vs.forEach(function (vo) { var s0 = JSON.stringify(vo.alts[0].pq); vo.ambig = vo.alts.some(function (a) { return JSON.stringify(a.pq) !== s0; }); });
     b.versions = vs; delete b.entries; delete b.no;
   });
   MANIFEST.books = books;
@@ -66,7 +113,7 @@ var READY = loadManifestOnce();
 var $ = function (id) { return document.getElementById(id); };
 var doc = null, page = 1, total = 0, scale = 1.0;
 var renderSeq = 0, loadSeq = 0, searchSeq = 0, renderTask = null;
-var reqBook = null, reqVer = null; // identity EXPLICITLY requested by a link; never silently substituted
+var reqBook = null, reqVer = null, reqCid = null, cid = null; // cid = unique content-item id (optional link param c=); selects among same-edition duplicate items // identity EXPLICITLY requested by a link; never silently substituted
 var bookId = 'g3t1', ver = '1'; // version id is a STRING (numeric in QA fixtures, stable content hash in production)
 var storeKey = function (k) { return 'saad.pdfv1.' + bookId + '.v' + ver + '.' + k; };
 var storeFailed = false, curUrl = '';
@@ -102,10 +149,11 @@ function resolveSel() {
     if (reqBook && reqVer) return { unavailable: 'version', book: b }; // explicit removed/replaced version: never another PDF
     v = b.versions[0];
   }
+  if (reqBook) cid = reqCid; reqCid = null;
   bookId = b.id; ver = String(v.v); reqBook = reqVer = null; // identity now resolved and real
   return v;
 }
-function chooseVersion(bid, vid) { reqBook = reqVer = null; bookId = bid; ver = String(vid); page = 1; loadBook(false); writeHash(); }
+function chooseVersion(bid, vid) { reqBook = reqVer = null; cid = null; bookId = bid; ver = String(vid); page = 1; loadBook(false); writeHash(); }
 function showUnavailable(u) {
   ++renderSeq; if (renderTask) { try { renderTask.cancel(); } catch (e) { /* already settled */ } } // nothing from the previous document may keep painting
   var cv0 = $('cv'); if (cv0) { delete cv0.dataset.rendered; cv0.width = cv0.height = 0; }
@@ -135,12 +183,12 @@ function fillBookSel(none) {
 }
 function parseHash() {
   var h = location.hash || '';
-  var m = h.match(/book=([\w-]+)(?:&v=([\w-]+))?(?:&page=(\d+))?/);
-  if (m) { reqBook = m[1]; reqVer = m[2] || null; if (m[3]) page = +m[3]; return !!m[3]; }
+  var m = h.match(/book=([\w-]+)(?:&v=([\w-]+))?(?:&c=([\w-]+))?(?:&page=(\d+))?/);
+  if (m) { reqBook = m[1]; reqVer = m[2] || null; reqCid = m[3] || null; if (m[4]) page = +m[4]; return !!m[4]; }
   if (/book=/.test(h)) { reqBook = '?'; reqVer = null; } // malformed identity: safe "unavailable", not a silent default
   return false;
 }
-function writeHash() { history.replaceState(null, '', '#book=' + bookId + '&v=' + ver + '&page=' + page); }
+function writeHash() { history.replaceState(null, '', '#book=' + bookId + '&v=' + ver + (cid ? '&c=' + cid : '') + '&page=' + page); }
 
 function ensureCanvas() {
   var cv = $('cv');
@@ -231,6 +279,7 @@ function render() {
       $('bm').classList.toggle('on', bms.indexOf(myPage) >= 0);
       var notes = jget(storeKey('notes'), {}, isObj);
       $('notes').classList.toggle('on', !!(notes[myPage] && String(notes[myPage]).trim()));
+      updatePqBtn(myPage);
       writeHash();
       cv.dataset.rendered = String(myPage); // test hook: page actually painted
       hideLoadError();
@@ -254,7 +303,7 @@ $('zout').onclick = function () { scale = Math.max(0.4, scale - 0.2); render(); 
 $('fit').onclick = function () { if (!doc) return; doc.getPage(page).then(function (p) { var w = Math.min(document.body.clientWidth - 20, 1100); scale = w / p.getViewport({ scale: 1 }).width; render(); }); };
 $('bm').onclick = function () { var bms = jget(storeKey('bm'), [], isArr); var i = bms.indexOf(page); if (i >= 0) bms.splice(i, 1); else { bms.push(page); bms.sort(function (a, b) { return a - b; }); } jset(storeKey('bm'), bms); render(); };
 $('bookSel').onchange = function () { var v = $('bookSel').value; if (!v) return; var parts = v.split('|'); chooseVersion(parts[0], parts[1]); };
-$('share').onclick = function () { var u = location.origin + location.pathname + '#book=' + bookId + '&v=' + ver + '&page=' + page; (navigator.clipboard ? navigator.clipboard.writeText(u) : Promise.reject()).then(function () { $('share').textContent = 'نُسخ الرابط'; setTimeout(function () { $('share').textContent = 'مشاركة الصفحة'; }, 1500); }, function () { prompt('انسخ الرابط:', u); }); };
+$('share').onclick = function () { var u = location.origin + location.pathname + location.search + '#book=' + bookId + '&v=' + ver + (cid ? '&c=' + cid : '') + '&page=' + page; (navigator.clipboard ? navigator.clipboard.writeText(u) : Promise.reject()).then(function () { $('share').textContent = 'نُسخ الرابط'; setTimeout(function () { $('share').textContent = 'مشاركة الصفحة'; }, 1500); }, function () { prompt('انسخ الرابط:', u); }); };
 
 // ---- sidebar: DOM-built (no untrusted text in innerHTML), close button, Escape, focus management ----
 var sideLastFocus = null, sideOwner = null;
@@ -287,6 +336,58 @@ document.addEventListener('keydown', function (e) { if (e.key === 'Escape') clos
 function sideTitle(body, txt) { var h = document.createElement('h3'); h.textContent = txt; body.appendChild(h); }
 function sideDim(body, txt) { var d = document.createElement('div'); d.className = 'dim'; d.textContent = txt; body.appendChild(d); return d; }
 
+function curPq() {
+  var bk = MANIFEST.books.find(function (x) { return x.id === bookId; }), vx = bk && (bk.versions || []).find(function (x) { return String(x.v) === String(ver); });
+  if (!vx) return {};
+  if (cid) { var al = vx.alts.find(function (a) { return a.cid === cid; }); return al ? al.pq : {}; } // explicit id: exactly that item; unknown/removed id gives no questions, never another item's, even when the group is unambiguous
+  if (vx.ambig) return {};
+  return vx.pq || {};
+}
+// Same edition+PDF with DIFFERENT question sets and no explicit item id: never guess which set is right.
+function pqVx() { var bk = MANIFEST.books.find(function (x) { return x.id === bookId; }); return bk && (bk.versions || []).find(function (x) { return String(x.v) === String(ver); }); }
+function pqAmbig(pg) { var vx = pqVx(); return !!(vx && vx.ambig && !cid && vx.alts.some(function (a) { return a.pq[pg]; })); }
+function pqSuffix() { var vx = pqVx(); return (vx && vx.ambig && cid) ? '.' + cid : ''; }
+// math-aware text: escape first, then the shared renderer (window.MRUNS from ../mruns.js); falls back to plain text if it is not loaded
+function mset(el, text, prefix) { if (window.MRUNS && typeof window.MRUNS.text === 'function') { el.textContent = ''; if (prefix) el.appendChild(document.createTextNode(prefix)); var s = document.createElement('span'); s.className = 'eqwrap'; s.innerHTML = window.MRUNS.text(text); el.appendChild(s); } else { el.textContent = (prefix || '') + text; } }
+function updatePqBtn(pg) { var b = $('pq'), qs = curPq()[pg]; if (!b) return; if (pqAmbig(pg)) { b.hidden = false; b.textContent = 'أسئلة الصفحة (تعذر تحديد المجموعة)'; return; } b.hidden = !qs; if (qs) b.textContent = 'أسئلة الصفحة (' + toAr(qs.length) + ')'; }
+$('pq').onclick = function () {
+  // Pinned at OPEN time like notes: later navigation never retargets an answer to another page/book/edition.
+  if (pqAmbig(page)) { openSideAs('pq', function (body) { sideTitle(body, 'أسئلة الصفحة'); sideDim(body, 'يوجد أكثر من مجموعة أسئلة لنفس الكتاب والإصدار. افتح الصفحة من صفحة الكتاب داخل التطبيق لاختيار المجموعة الصحيحة.'); }); return; }
+  var pinPage = page, pinBook = bookId, pinVer = ver, qs = curPq()[pinPage]; if (!qs) return;
+  var pkey = 'saad.pdfv1.' + pinBook + '.v' + pinVer + '.pq' + pqSuffix();
+  openSideAs('pq', function (body) {
+    sideTitle(body, 'أسئلة صفحة ' + toAr(pinPage));
+    qs.forEach(function (q, qi) {
+      var card = document.createElement('div'); card.className = 'item pqcard'; card.setAttribute('data-q', q.id); card.style.cursor = 'default';
+      var t = document.createElement('div'); t.className = 'pqq'; mset(t, q.q, toAr(qi + 1) + '. '); card.appendChild(t);
+      var msg = document.createElement('div'); msg.className = 'dim pqmsg'; msg.style.marginTop = '6px';
+      var solBox = document.createElement('div'); solBox.className = 'pqsol'; solBox.hidden = true;
+      var solBtn = document.createElement('button'); solBtn.className = 'sideBtn alt pqsolbtn'; solBtn.textContent = 'عرض الحل'; solBtn.hidden = true;
+      var optBtns = [];
+      var retryBtn = document.createElement('button'); retryBtn.className = 'sideBtn alt pqretry'; retryBtn.textContent = 'إعادة المحاولة'; retryBtn.hidden = true;
+      retryBtn.onclick = function () { var st = jget(pkey, {}, isObj); delete st[pinPage + ':' + q.id]; jset(pkey, st); optBtns.forEach(function (b) { b.disabled = false; b.classList.remove('pqpick'); }); msg.textContent = ''; msg.className = 'dim pqmsg'; retryBtn.hidden = true; solBtn.hidden = true; solBox.hidden = true; solBox.textContent = ''; };
+      var show = function (chosen, save) {
+        if (save) { var st = jget(pkey, {}, isObj); st[pinPage + ':' + q.id] = { c: chosen, f: pqFp(q) }; jset(pkey, st); }
+        optBtns.forEach(function (b, i) { b.disabled = true; b.classList.toggle('pqpick', i === chosen); });
+        msg.textContent = chosen === q.a ? 'إجابة صحيحة.' : 'إجابة غير صحيحة، حاول مراجعة الصفحة.';
+        msg.className = 'pqmsg ' + (chosen === q.a ? 'pqok' : 'pqno');
+        solBtn.hidden = !(q.sol || q.vid) || solBox.hidden === false;
+        retryBtn.hidden = chosen === q.a;
+      };
+      q.o.forEach(function (o, oi) { var b = document.createElement('button'); b.className = 'sideBtn alt pqopt'; b.style.display = 'block'; b.style.margin = '4px 0'; b.style.width = '100%'; mset(b, o); b.onclick = function () { show(oi, true); }; optBtns.push(b); card.appendChild(b); });
+      card.appendChild(msg);
+      solBtn.onclick = function () { // solution only after an explicit user action, and only once an answer exists
+        solBox.hidden = false; solBtn.hidden = true; solBox.textContent = '';
+        if (q.sol) { var s1 = document.createElement('div'); mset(s1, q.sol); solBox.appendChild(s1); }
+        if (q.vid) { var a = document.createElement('a'); a.href = q.vid; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.textContent = 'شاهد شرح الحل'; a.style.display = 'block'; solBox.appendChild(a); }
+      };
+      card.appendChild(retryBtn); card.appendChild(solBtn); card.appendChild(solBox);
+      var rec = jget(pkey, {}, isObj)[pinPage + ':' + q.id]; // bound to question+options+answer fingerprint: an edited question starts fresh, others keep their answers
+      if (rec && typeof rec === 'object' && rec.f === pqFp(q) && Number.isInteger(rec.c) && rec.c >= 0 && rec.c < q.o.length) show(rec.c, false);
+      body.appendChild(card);
+    });
+  });
+};
 $('notes').onclick = function () {
   // Pin the editor to the page/book/version at OPEN time: navigating the reader afterwards
   // must never retarget Save/Delete to a different page or book.
@@ -376,12 +477,12 @@ function runSearch() {
   var q = $('q').value.trim(); if (!doc || q.length < 2) return;
   var d = doc, myBook = bookId, myVer = ver, myTotal = total, mySearch = ++searchSeq;
   openSideAs('search', function (body) { sideTitle(body, 'بحث: ' + q); sideDim(body, 'جارٍ البحث…'); });
-  var hits = [], failed = false, chain = Promise.resolve();
+  var hits = [], failed = false, chain = Promise.resolve(), textPages = 0, emptyPages = 0;
   var alive = function () { return mySearch === searchSeq && d === doc && bookId === myBook && ver === myVer; };
   for (var n = 1; n <= myTotal; n++) (function (n) {
     chain = chain.then(function () {
       if (!alive()) return null; // stale search: stop walking, never write results
-      return pageText(d, n).then(function (t) { var i = t.indexOf(q); if (i >= 0) hits.push({ p: n, snip: t.slice(Math.max(0, i - 30), i + q.length + 30) }); }, function () { failed = true; });
+      return pageText(d, n).then(function (t) { if (/\S/.test(t)) textPages++; else emptyPages++; var i = t.indexOf(q); if (i >= 0) hits.push({ p: n, snip: t.slice(Math.max(0, i - 30), i + q.length + 30) }); }, function () { failed = true; });
     });
   })(n);
   chain.then(function () {
@@ -389,7 +490,11 @@ function runSearch() {
     if (failed) { openSideAs('search', function (body) { sideTitle(body, 'بحث: ' + q); sideDim(body, 'تعذر استخراج نص بعض الصفحات.'); var rb = document.createElement('button'); rb.id = 'searchRetry'; rb.className = 'sideBtn'; rb.textContent = 'إعادة المحاولة'; rb.onclick = function () { runSearch(); }; body.appendChild(rb); }); return; }
     openSideAs('search', function (body) {
       sideTitle(body, 'بحث: ' + q);
-      if (!hits.length) { sideDim(body, 'لا نتائج.'); return; }
+      if (!hits.length) {
+        if (!textPages) sideDim(body, 'البحث غير متاح: لا تحتوي هذه النسخة على نص قابل للبحث.');
+        else { sideDim(body, 'لا نتائج.'); if (emptyPages) sideDim(body, 'تنبيه: ' + toAr(emptyPages) + ' صفحة لا تحتوي نصًا قابلًا للبحث.'); }
+        return;
+      }
       hits.forEach(function (h) {
         var it = document.createElement('div'); it.className = 'item'; it.dataset.p = h.p;
         it.appendChild(document.createTextNode('صفحة ' + toAr(h.p)));
@@ -397,6 +502,7 @@ function runSearch() {
         it.onclick = function () { go(h.p); };
         body.appendChild(it);
       });
+      if (emptyPages) sideDim(body, 'تنبيه: ' + toAr(emptyPages) + ' صفحة لا تحتوي نصًا قابلًا للبحث.');
     });
   }, function () { /* chain rejection already handled per-page; nothing else to do */ });
 }
