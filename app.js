@@ -1595,7 +1595,7 @@ function route() {
     if (g && li >= 0 && !g.lessons[li]._gone) { history.replaceState(null, '', lHash(g, li)); html = lesson(g.id, li); }
     else html = '<a class="back" href="#/manhag">‹ المنهج المصري</a><div class="note">هذا الدرس غير متاح حاليًا.</div>';
   }
-  else if (p[0] === 'g') html = grade(p[1]);
+  else if (p[0] === 'g') html = DATA.grades.some((x) => x.id === p[1]) ? grade(p[1]) : '<a class="back" href="#/manhag">‹ المنهج المصري</a><div class="note">هذا الصف غير متاح حاليًا.</div>';
   else if (p[0] === 't' && p[2] === 'c') html = trackGroup(p[1], +p[3]);
   else if (p[0] === 't') html = track(p[1]);
   else if (p[0] === 'test') html = test(p[1]);
