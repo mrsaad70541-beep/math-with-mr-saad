@@ -907,6 +907,35 @@ window.THEO = (function () {
     'power-power': { u: 1, l: 1, s: 1, sk: 'قوة القوة', cf: 3 }
   };
   const CF_TXT = { 3: 'الدرس والموضوع مطابقان لصفحة الكتاب', 2: 'حسب هيكل الإنتاج من الكتاب', 1: 'قيد التحقق', 0: 'قيد التحقق من المصدر' };
+  /* مصدر الكتاب (المعاصر، الفصل الدراسي الأول): تطابق الموضوع فقط بقراءة بصرية للصفحات المطبوعة؛ لا مقارنة لصياغة التطبيق. ثاليس (thales) لم يُعثر على نص مطابق فيه فلا مدخل له. */
+  const SRC = {
+    'vertical': { u: 3, l: 2, t: 'تابع العلاقات بين الزوايا', p: '171' },
+    'parallel': { u: 3, l: 3, t: 'التوازي', p: '183، 188' },
+    'tri-sum': { u: 3, l: 4, t: 'المثلث', p: '198' },
+    'tri-ext': { u: 3, l: 4, t: 'المثلث', p: '201' },
+    'quad-sum': { u: 3, l: 5, t: 'الأشكال الرباعية', p: '214' },
+    'parallelogram': { u: 3, l: 5, t: 'الأشكال الرباعية', p: '217-218' },
+    'rectangle': { u: 3, l: 6, t: 'تابع الأشكال الرباعية الخاصة', p: '227-228' },
+    'rhombus': { u: 3, l: 6, t: 'تابع الأشكال الرباعية الخاصة', p: '228-229' },
+    'poly-sum': { u: 3, l: 7, t: 'المضلعات', p: '243' },
+    'medians': { u: 3, l: 4, t: 'متوسطات المثلث', p: '219-220' },
+    'isosceles': { u: 3, l: 5, t: 'المثلث المتساوي الساقين', p: '235' },
+    'isosceles-conv': { u: 3, l: 5, t: 'المثلث المتساوي الساقين', p: '237' },
+    'equilateral': { u: 3, l: 5, t: 'المثلث المتساوي الساقين', p: '238' },
+    'sim-poly': { u: 3, l: 1, t: 'تشابه المضلعات', p: '119-120' },
+    'sim-tri-aa': { u: 3, l: 2, t: 'تشابه المثلثات', p: '134-137' },
+    'dilation': { u: 3, l: 3, t: 'التمدد', p: '150-151' },
+    'trig': { u: 3, l: 4, t: 'النسب المثلثية للزاوية الحادة', p: '163-164' },
+    'special': { u: 3, l: 5, t: 'النسب المثلثية لبعض الزوايا الخاصة', p: '177-178' },
+    'slopes': { u: 3, l: 6, t: 'العلاقة بين ميلي المستقيمين المتوازيين والمتعامدين', p: '196، 198' },
+    'line-eq': { u: 3, l: 7, t: 'معادلة الخط المستقيم', p: '210-213' },
+    'power-power': { u: 1, l: 1, t: 'قوى القوى', p: '7-8' },
+  };
+  function srcLine(m) {
+    if (m.id === 'thales') return '<div class="th-src th-src0">مصدر الكتاب: لم يُعثر على نص مطابق في الصفحات التي رُوجعت · قيد التحقق</div>';
+    const s = SRC[m.id]; if (!s) return '';
+    return '<div class="th-src">مصدر الكتاب (المعاصر، الفصل الدراسي الأول): الوحدة ' + toAr(s.u, 0) + ' · الدرس ' + toAr(s.l, 0) + ' «' + esc(s.t) + '» · ص ' + esc(s.p) + ' (المطبوعة) · تطابق في الموضوع فقط، لا في الصياغة</div>';
+  }
   function curLine(m) {
     const c = CURR[m.id]; if (!c) return '';
     let body;
@@ -927,7 +956,7 @@ window.THEO = (function () {
     const m = M.find((x) => x.id === id); if (!m) return home();
     return '<a class="back" href="#/theorems">‹ اكتشف النظرية بنفسك</a><div class="section-title">' + esc(m.title) + '</div>' +
       '<div class="th-meta">' + GR[m.g] + ' · ' + esc(m.lesson) + '</div>' +
-      curLine(m) +
+      curLine(m) + srcLine(m) +
       '<div class="th-media">' + (m.media && m.media.video && /^https:\/\//i.test(m.media.video) ? '<a class="btn2 ghost sm" target="_blank" rel="noopener" href="' + esc(m.media.video) + '">فيديو التجربة</a>' : '<span class="th-soon">فيديو التجربة: قريبًا</span>') + (m.media && m.media.voice && /^https:\/\//i.test(m.media.voice) ? '<a class="btn2 ghost sm" target="_blank" rel="noopener" href="' + esc(m.media.voice) + '">شرح صوتي</a>' : '<span class="th-soon">شرح صوتي: قريبًا</span>') + '</div><div class="th-bar"><button type="button" class="btn2 ghost sm" id="thTeach">وضع المعلم</button><span class="labzoom" role="group" aria-label="تكبير الرسم"><button type="button" class="btn2 ghost sm" id="thZoomOut" aria-label="تصغير الرسم">−</button><b id="thZoomPct">١٠٠٪</b><button type="button" class="btn2 ghost sm" id="thZoomIn" aria-label="تكبير الرسم">+</button></span><button type="button" class="btn2 ghost sm" id="thSheet">ورقة عمل A4</button><button type="button" class="btn2 ghost sm" id="thShare">مشاركة الرابط</button></div>' +
       '<div class="labcard th-pred"><span class="labtag">١ · توقّع</span><p>' + mxh(m.q) + '</p><div class="th-opts" id="thOpts">' + m.opts.map((o, i) => '<button type="button" class="tbtn" data-i="' + i + '">' + mxh(o) + '</button>').join('') + '</div><p id="thFb" class="th-fb" hidden></p></div>' +
       '<div class="labcard stage"><span class="labtag">٢ · جرّب</span><p class="th-cond">الشرط: ' + mxh(m.cond) + '</p><div id="thHost"></div><div id="thStatus" class="th-st"></div><div id="thCtrl" class="th-ctrl"></div><div id="thRows" class="th-rows"></div><div class="labtools"><button class="btn2 ghost sm" id="thReset" type="button">إعادة</button></div></div>' +
