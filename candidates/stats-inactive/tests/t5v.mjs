@@ -1,0 +1,37 @@
+import { createRequire } from 'module';import fs from 'fs';import path from 'path';
+const require=createRequire('./');const puppeteer=require('puppeteer-core');
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));let fails=0;const ok=(c,m)=>{console.log((c?'PASS ':'FAIL ')+m);if(!c)fails++};
+const W='http://localhost:8788/api/stats/event',APP='https://app.test',D='./app-copy';
+const mime={'.html':'text/html','.js':'text/javascript','.css':'text/css','.json':'application/json','.svg':'image/svg+xml','.webmanifest':'application/json','.woff2':'font/woff2'};
+const b=await puppeteer.launch({executablePath:'/usr/bin/google-chrome',args:['--no-sandbox','--headless=new']});
+const p=await b.newPage();const reqs=[];const resp=[];await p.setRequestInterception(true);
+p.on('request',async r=>{const u=r.url();
+ if(u.startsWith('https://stats.test/')){reqs.push(r.postData());const x=await fetch(W,{method:'POST',body:r.postData(),headers:{'Content-Type':'text/plain',Origin:APP}});resp.push(x.status);return r.respond({status:x.status,headers:{'access-control-allow-origin':APP},body:''})}
+ if(u.startsWith('https://secureadmin.mrsaad70541.workers.dev/api/public/content'))return r.respond({status:200,contentType:'application/json',headers:{'access-control-allow-origin':'*'},body:JSON.stringify({now:new Date().toISOString(),items:[{id:'zz-bk1',type:'book',status:'published',payload:{t:'ZZ page one',p:'x',bk:'ZZ Book X',bi:'x',order:1}},{id:'zz-bk2',type:'book',status:'published',payload:{t:'ZZ page two',p:'y',bk:'ZZ Book Y',bi:'y',order:1}},{id:'zz-quiz',type:'quiz',status:'published',payload:{id:'zzq',title:'ZZ synthetic quiz',skill:'s',questions:[{q:'one plus one',t:'mcq',o:['1','2','3'],a:1}]}},{id:'zz-les',type:'lesson',status:'published',payload:{g:'g1',title:'ZZ synth lesson',videos:[{n:'zzvid',yt:'aaaaaaaaaaa'}]}},{id:'zz-vid',type:'video',status:'published',payload:{g:'g1',li:0,n:'ZZ video',yt:'bbbbbbbbbbb'}},{id:'zz-chal',type:'challenge',status:'published',payload:{id:'zzch',iso:'2026-01-01',date:'x',title:'ZZ chal',q:'q',o:['a','b'],a:0}}]})});
+ if(u.startsWith(APP)){let pa=decodeURIComponent(new URL(u).pathname);if(pa.endsWith('/'))pa+='index.html';
+  if(pa==='/boom.js')return r.respond({status:200,contentType:'text/javascript',body:"setTimeout(function(){throw new TypeError('synthetic boom')},10)"});
+  if(pa==='/stats.js')return r.respond({status:200,contentType:'text/javascript',body:fs.readFileSync('./stats.js')});
+  const fp=path.join(D,pa);if(!fs.existsSync(fp)||fs.statSync(fp).isDirectory())return r.respond({status:404,body:'nf'});
+  let body=fs.readFileSync(fp);
+  if(pa==='/index.html')body=Buffer.from(body.toString().replace('<head>','<head><script>window.SAAD_STATS={url:"https://stats.test/e",allowLocal:true}</script><script src="/stats.js"></script>'));
+  if(pa==='/sw.js')return r.respond({status:200,contentType:'text/javascript',body:'//noop'});
+  return r.respond({status:200,contentType:mime[path.extname(fp)]||'application/octet-stream',body})}
+ return r.abort()});
+await p.goto(APP+'/#/',{waitUntil:'domcontentloaded'});await sleep(3500);
+await p.evaluate(()=>{Object.defineProperty(navigator,'share',{value:undefined,configurable:true})});
+await p.goto(APP+'/#/c/zz-les',{waitUntil:'domcontentloaded'});await sleep(2000);
+await p.goto(APP+'/#/challenge',{waitUntil:'domcontentloaded'});await sleep(2000);
+await p.goto(APP+'/#/bk/b-x',{waitUntil:'domcontentloaded'});await sleep(1500);await p.goto(APP+'/#/bk/b-y',{waitUntil:'domcontentloaded'});await sleep(1500);
+const vh=await p.evaluate(()=>{const g=DATA.grades[0];return vHash(g,0,g.lessons[0].videos.length-1)});console.log('vhash',vh);
+await p.goto(APP+'/'+vh,{waitUntil:'domcontentloaded'});await sleep(2000);
+const lh=await p.evaluate(()=>{const g=DATA.grades[0];return {c:'#/c/zz-les',v:vHash(g,0,g.lessons[0].videos.length-1)}});
+await p.evaluate((h)=>{shareLink('t',h.c,'x');shareLink('t','#/challenge','x');shareLink('t',h.v,'x');shareLink('t','#/test/zzq','x')},lh);await sleep(1500);
+console.log('reqs',reqs.join(' '));
+const J=reqs.map(x=>JSON.parse(x));const has=(m,k)=>J.some(o=>o.m===m&&o.k===k);
+ok(has('visit','zz-bk1')&&has('visit','zz-bk2'),'book visit key is the page item of the REQUESTED book (x then y), not a stale first book');ok(has('visit','zz-les'),'visit CMS lesson via #/c/ route (key zz-les)');
+ok(has('visit','zz-chal'),'visit CMS challenge route (key zz-chal)');
+ok(has('visit','zz-vid'),'visit video route uses the CMS video item id (zz-vid)');
+ok(has('share','zz-les')&&has('share','zz-chal')&&has('share','zz-vid'),'share keys for CMS lesson, challenge and video');
+ok(has('share','zz-quiz'),'share key for a CMS quiz hash');ok(resp.every(s=>s===204),'worker accepted all: '+resp.join(','));
+ok(J.every(o=>Object.keys(o).sort().join()==='k,m'),'payload shape m,k');
+await b.close();console.log(fails?'FAILS '+fails:'ALL PASS');
