@@ -1,0 +1,34 @@
+import crypto from 'crypto';import { execSync } from 'child_process';
+const LOC='http://127.0.0.1:8788',SEC=process.env.SESSION_SECRET,B=(process.env.WRANGLER||'wrangler');
+const sql=q=>execSync(`${B} d1 execute DB --local --persist-to ${process.env.D1_STATE} --json --command "${q}"`,{cwd:process.env.WORKER_DIR,encoding:'utf8',env:{...process.env,CI:'1'}});
+let fails=0;const ok=(c,m)=>{console.log((c?'PASS ':'FAIL ')+m);if(!c)fails++};
+const b64u=x=>Buffer.from(x).toString('base64url'),hm=s=>crypto.createHmac('sha256',SEC).update(s).digest('base64url');
+const sid=b64u(crypto.randomBytes(16));sql(`INSERT INTO sessions (sid,sub,exp) VALUES ('${sid}','owner',${Date.now()+36e5})`);
+const cb=b64u(JSON.stringify({sub:'owner',exp:Date.now()+36e5,sid}));const H={cookie:'sa='+cb+'.'+hm(cb)};
+const me=await (await fetch(LOC+'/api/admin/me',{headers:H})).json();
+const hd={...H,'x-csrf-token':me.csrf,'content-type':'application/json',origin:LOC};
+const post=async(p,b,m='POST')=>{const r=await fetch(LOC+p,{method:m,headers:hd,body:JSON.stringify(b)});let j;try{j=await r.json()}catch(e){j=null}return [r.status,j]};
+const mk=async(type,title,payload,status='draft')=>post('/api/admin/items',{type,title,payload,status});
+import { createRequire } from 'module';import fs from 'fs';import path from 'path';
+const require=createRequire((process.env.PUPPETEER_DIR||process.cwd()+'/'));const puppeteer=require('puppeteer-core');
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));const chk=(c,m)=>{console.log((c?'PASS ':'FAIL ')+m);if(!c)fails++};
+await post('/api/admin/migrate',{});
+const APP='https://app.test',D=process.env.APPDIR,mime={'.html':'text/html','.js':'text/javascript','.css':'text/css','.json':'application/json','.svg':'image/svg+xml','.webmanifest':'application/json','.woff2':'font/woff2'};
+const G=await mk('grade','HG grade',{id:'hgx',title:'HG grade'},'published');
+const L=await mk('lesson','HG lesson',{g:'hgx',title:'HG lesson'},'published');
+const S=await mk('skill','ZS skill',{g:'g1',li:0,skill:'ZS skill'},'published');
+const b=await puppeteer.launch({executablePath:'/usr/bin/google-chrome',args:['--no-sandbox','--headless=new']});
+const p=await b.newPage();await p.setViewport({width:430,height:900});await p.setRequestInterception(true);
+p.on('request',async r=>{const u=r.url();
+ if(u.startsWith('https://secureadmin.mrsaad70541.workers.dev/api/public/content')){const f=await fetch(LOC+'/api/public/content');return r.respond({status:200,contentType:'application/json',headers:{'access-control-allow-origin':'*'},body:Buffer.from(await f.arrayBuffer())})}
+ if(u.startsWith(APP)){let pa=decodeURIComponent(new URL(u).pathname);if(pa.endsWith('/'))pa+='index.html';if(pa==='/sw.js')return r.respond({status:200,contentType:'text/javascript',body:'//noop'});
+  const fp=path.join(D,pa);if(!fs.existsSync(fp)||fs.statSync(fp).isDirectory())return r.respond({status:404,body:'nf'});return r.respond({status:200,contentType:mime[path.extname(fp)]||'application/octet-stream',body:fs.readFileSync(fp)})}
+ return r.abort()});
+const nav=async name=>{await txt('#/manhag');const ok=await p.evaluate(n=>{const a=[...document.querySelectorAll('a')].find(x=>x.innerText.includes(n));if(a){a.click();return true}return false},name);await sleep(1500);return [ok,await p.evaluate(()=>document.body.innerText)]};
+const txt=async h=>{await p.goto(APP+'/'+h,{waitUntil:'domcontentloaded'});await p.reload({waitUntil:'domcontentloaded'});await sleep(3500);return p.evaluate(()=>document.body.innerText)};
+let t=await txt('#/g/hgx');console.log('COLD custom grade:',t.slice(60,200).replace(/\n/g,' | '));chk(t.includes('HG lesson'),'cold deep link to published custom grade shows its lesson');
+await p.screenshot({path:(process.env.OUT_DIR||'.')+'/t25-app-cold-grade.png'});
+await post('/api/admin/items/'+G[1].id,{type:'grade',title:'HG grade',payload:{id:'hgx',title:'HG grade'},status:'hidden'},'PUT');
+t=await txt('#/g/hgx');chk(!t.includes('HG lesson'),'cold deep link to hidden grade shows no lesson');console.log('HIDDEN cold:',t.slice(60,200).replace(/\n/g,' | '));
+t=await txt('#/g/g1');chk(t.includes('التناسب'),'bundled g1 page still renders');
+await b.close();console.log(fails?'FAILS '+fails:'ALL PASS');

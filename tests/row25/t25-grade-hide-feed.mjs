@@ -1,0 +1,28 @@
+import crypto from 'crypto';import { execSync } from 'child_process';
+const LOC='http://127.0.0.1:8788',SEC=process.env.SESSION_SECRET,B=(process.env.WRANGLER||'wrangler');
+const sql=q=>execSync(`${B} d1 execute DB --local --persist-to ${process.env.D1_STATE} --json --command "${q}"`,{cwd:process.env.WORKER_DIR,encoding:'utf8',env:{...process.env,CI:'1'}});
+let fails=0;const ok=(c,m)=>{console.log((c?'PASS ':'FAIL ')+m);if(!c)fails++};
+const b64u=x=>Buffer.from(x).toString('base64url'),hm=s=>crypto.createHmac('sha256',SEC).update(s).digest('base64url');
+const sid=b64u(crypto.randomBytes(16));sql(`INSERT INTO sessions (sid,sub,exp) VALUES ('${sid}','owner',${Date.now()+36e5})`);
+const cb=b64u(JSON.stringify({sub:'owner',exp:Date.now()+36e5,sid}));const H={cookie:'sa='+cb+'.'+hm(cb)};
+const me=await (await fetch(LOC+'/api/admin/me',{headers:H})).json();
+const hd={...H,'x-csrf-token':me.csrf,'content-type':'application/json',origin:LOC};
+const post=async(p,b,m='POST')=>{const r=await fetch(LOC+p,{method:m,headers:hd,body:JSON.stringify(b)});let j;try{j=await r.json()}catch(e){j=null}return [r.status,j]};
+const mk=async(type,title,payload,status='draft')=>post('/api/admin/items',{type,title,payload,status});
+await post('/api/admin/migrate',{});const pub=async()=>{const j=await (await fetch(LOC+'/api/public/content')).json();return j.items||[]};
+const has=async(t)=>(await pub()).some(i=>JSON.stringify(i).includes(t));
+const chk=(c,m)=>{console.log((c?'PASS ':'FAIL ')+m);if(!c)fails++};
+const G=await mk('grade','HG grade',{id:'hgx',title:'HG grade'},'published');
+const L=await mk('lesson','HG lesson',{g:'hgx',title:'HG lesson',unit:'HG u'},'published');
+const T=await mk('term','HG term',{g:'hgx',tid:'hgt',title:'HG term'},'published');
+const U=await mk('unit','HG unit',{g:'hgx',uid:'hgu',title:'HG unit'},'published');
+const L1=await mk('lesson','HG g1 lesson',{g:'g1',title:'HG g1 lesson'},'published');
+chk(await has('HG lesson'),'published grade: child lesson in feed');
+chk(await has('HG term')&&await has('HG unit'),'published grade: term and unit in feed');
+const put=(st)=>post('/api/admin/items/'+G[1].id,{type:'grade',title:'HG grade',payload:{id:'hgx',title:'HG grade'},status:st},'PUT');
+for(const st of ['hidden','draft','archived']){const r=await put(st);chk(r[0]===200,'set grade '+st+' ('+r[0]+')');
+ chk(!(await has('HG lesson'))&&!(await has('HG term'))&&!(await has('HG unit')),'grade '+st+': lesson, term, unit gone from raw public feed');
+ chk(await has('HG g1 lesson'),'grade '+st+': bundled-grade g1 lesson unaffected');}
+const r=await put('published');chk(r[0]===200,'show again ('+r[0]+')');
+chk(await has('HG lesson')&&await has('HG term')&&await has('HG unit'),'republished grade: children visible again (no content lost)');
+console.log(fails?'FAILS '+fails:'ALL PASS');

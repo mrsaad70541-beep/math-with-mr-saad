@@ -1,0 +1,42 @@
+import crypto from 'crypto';import { execSync } from 'child_process';
+const LOC='http://127.0.0.1:8788',SEC=process.env.SESSION_SECRET,B=(process.env.WRANGLER||'wrangler');
+const sql=q=>execSync(`${B} d1 execute DB --local --persist-to ${process.env.D1_STATE} --json --command "${q}"`,{cwd:process.env.WORKER_DIR,encoding:'utf8',env:{...process.env,CI:'1'}});
+let fails=0;const ok=(c,m)=>{console.log((c?'PASS ':'FAIL ')+m);if(!c)fails++};
+const b64u=x=>Buffer.from(x).toString('base64url'),hm=s=>crypto.createHmac('sha256',SEC).update(s).digest('base64url');
+const sid=b64u(crypto.randomBytes(16));sql(`INSERT INTO sessions (sid,sub,exp) VALUES ('${sid}','owner',${Date.now()+36e5})`);
+const cb=b64u(JSON.stringify({sub:'owner',exp:Date.now()+36e5,sid}));const H={cookie:'sa='+cb+'.'+hm(cb)};
+const me=await (await fetch(LOC+'/api/admin/me',{headers:H})).json();
+const hd={...H,'x-csrf-token':me.csrf,'content-type':'application/json',origin:LOC};
+const post=async(p,b,m='POST')=>{const r=await fetch(LOC+p,{method:m,headers:hd,body:JSON.stringify(b)});let j;try{j=await r.json()}catch(e){j=null}return [r.status,j]};
+const mk=async(type,title,payload,status='draft')=>post('/api/admin/items',{type,title,payload,status});
+await post('/api/admin/migrate',{});
+const pub=async()=>JSON.stringify((await (await fetch(LOC+'/api/public/content')).json()).items||[]);
+const ev=async k=>(await fetch(LOC+'/api/stats/event',{method:'POST',headers:{Origin:'https://app.test','Content-Type':'text/plain'},body:JSON.stringify({m:'visit',k})})).status;
+const sh=async id=>(await fetch(LOC+'/s/c/'+id)).status;
+const chk=(c,m)=>{console.log((c?'PASS ':'FAIL ')+m);if(!c)fails++};
+const fut=new Date(Date.now()+864e5).toISOString().slice(0,16);
+// scheduled-future custom grade
+const SG=await mk('grade','SF grade',{id:'sfg',title:'SF grade'},'draft');
+const r=await post('/api/admin/items/'+SG[1].id,{type:'grade',title:'SF grade',payload:{id:'sfg',title:'SF grade'},status:'scheduled',publish_at:fut,publish_tz:'UTC'},'PUT');console.log('schedule grade',r[0]);
+const SL=await mk('lesson','SF lesson',{g:'sfg',title:'SF lesson'},'published');
+chk(!(await pub()).includes('SF lesson'),'scheduled-future grade: child lesson absent from feed');
+chk(await ev(SL[1].id)===400,'scheduled-future grade: stats event for child refused (400)');
+// live custom grade baseline
+const LG=await mk('grade','LV grade',{id:'lvg',title:'LV grade'},'published');const LL=await mk('lesson','LV lesson',{g:'lvg',title:'LV lesson'},'published');
+chk((await pub()).includes('LV lesson'),'live grade: child in feed');chk(await ev(LL[1].id)===204,'live grade: stats event accepted (204)');
+await post('/api/admin/items/'+LG[1].id,{type:'grade',title:'LV grade',payload:{id:'lvg',title:'LV grade'},status:'hidden'},'PUT');
+chk(!(await pub()).includes('LV lesson'),'hidden grade: child absent');chk(await ev(LL[1].id)===400,'hidden grade: stats event refused (400)');
+await post('/api/admin/items/'+LG[1].id,{type:'grade',title:'LV grade',payload:{id:'lvg',title:'LV grade'},status:'published'},'PUT');
+chk((await pub()).includes('LV lesson')&&await ev(LL[1].id)===204,'republished: feed and stats restored');
+// bundled g1 baseline and explicit hidden g1 item
+const B1=await mk('lesson','B1 lesson',{g:'g1',title:'B1 lesson'},'published');
+chk((await pub()).includes('B1 lesson')&&await sh(B1[1].id)===200&&await ev(B1[1].id)===204,'bundled g1 baseline: CMS lesson in feed, share page 200, stats 204');
+const G1=await mk('grade','g1 override',{id:'g1',title:'الصف الأول'},'draft');
+chk((await pub()).includes('B1 lesson')&&await sh(B1[1].id)===200,'draft g1 override item does not hide bundled-grade lessons');
+await post('/api/admin/items/'+G1[1].id,{type:'grade',title:'الصف الأول',payload:{id:'g1',title:'الصف الأول'},status:'hidden'},'PUT');
+chk(!(await pub()).includes('B1 lesson'),'explicit hidden g1 item: lesson absent from feed');
+chk(await sh(B1[1].id)===404,'explicit hidden g1 item: share page 404');
+chk(await ev(B1[1].id)===400,'explicit hidden g1 item: stats event refused');
+await post('/api/admin/items/'+G1[1].id,{type:'grade',title:'الصف الأول',payload:{id:'g1',title:'الصف الأول'},status:'published'},'PUT');
+chk((await pub()).includes('B1 lesson')&&await sh(B1[1].id)===200,'g1 republished: lesson, share restored');
+console.log(fails?'FAILS '+fails:'ALL PASS');
