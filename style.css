@@ -669,3 +669,8 @@ body.th-teach .th-eng{display:none}
 .bkq .bkqr.hl{outline:2px solid var(--gold,#d9a520);outline-offset:-2px;border-radius:8px}
 
 .bkqsh{display:inline-block;background:none;border:0;padding:0 4px 8px;font:inherit;font-size:.85em;color:var(--brand,#1b3a6b);text-decoration:underline;cursor:pointer}
+
+.vchaps { margin: 12px 0 0; display: flex; flex-direction: column; gap: 6px; }
+.vch-h { font-weight: 700; font-size: 14px; }
+.vch { font: inherit; font-size: 13px; text-align: start; padding: 8px 12px; border-radius: 10px; border: 1px solid rgba(128,128,128,.35); background: transparent; color: inherit; cursor: pointer; min-height: 40px; }
+.vch-t { display: inline-block; min-width: 44px; font-variant-numeric: tabular-nums; opacity: .8; direction: ltr; }

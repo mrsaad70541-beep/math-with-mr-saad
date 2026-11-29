@@ -622,6 +622,34 @@ function vpInit(yt, nu, nname, tries) {
     } catch (e) { /* API blocked: plain iframe keeps working */ }
   });
 }
+function chSan(a) {
+  if (!Array.isArray(a)) return null;
+  var o = [];
+  a.forEach(function (c) {
+    if (!c || typeof c.n !== 'string') return;
+    var t = Math.floor(+c.t), n = c.n.replace(/[\u0000-\u001f<>]/g, ' ').trim().slice(0, 80);
+    if (!(t >= 0 && t <= 86400) || !n) return;
+    o.push({ t: t, n: n });
+  });
+  o.sort(function (x, y) { return x.t - y.t; });
+  var u = []; o.forEach(function (c) { if (!u.length || u[u.length - 1].t !== c.t) u.push(c); });
+  return u.length ? u.slice(0, 50) : null;
+}
+function chHtml(v) {
+  if (!v.ch || !v.ch.length) return '';
+  return '<div class="vchaps" id="vchaps"><div class="vch-h">فصول الفيديو</div>' + v.ch.map(function (c) {
+    return '<button type="button" class="vch" data-t="' + c.t + '"><span class="vch-t">' + vpFmt(c.t) + '</span> ' + esc(c.n) + '</button>';
+  }).join('') + '</div>';
+}
+function chBind() {
+  var box = document.getElementById('vchaps'); if (!box) return;
+  box.onclick = function (e) {
+    var b = e.target.closest('button.vch'); if (!b) return;
+    var t = +b.dataset.t, fr = document.getElementById('ytframe');
+    try { if (VP.pl && VP.pl.seekTo) { VP.pl.seekTo(t, true); VP.pl.playVideo && VP.pl.playVideo(); return; } } catch (err) { /* fall through */ }
+    if (fr && fr.src) { try { var u = new URL(fr.src); u.searchParams.set('start', String(t)); u.searchParams.set('autoplay', '1'); fr.src = u.toString(); } catch (err2) { /* ignore */ } }
+  };
+}
 function watch(gid, li, vi) {
   const g = DATA.grades.find((x) => x.id === gid);
   const l = g.lessons[li];
@@ -632,7 +660,7 @@ function watch(gid, li, vi) {
   const vo = vidOrder(l).filter((x) => !x.v._gone), vpos = vo.findIndex((x) => x.vi === vi), nx = vpos >= 0 ? vo[vpos + 1] : null;
   const next = nx && nx.v;
   const nu = next && next.yt ? vHash(g, li, nx.vi) : null;
-  setTimeout(() => vpInit(v.yt, nu, next && next.n), 0);
+  setTimeout(() => { vpInit(v.yt, nu, next && next.n); chBind(); }, 0);
   return `<a class="back" href="${lHash(g, li)}">‹ ${esc(l.title)}</a>
   <div class="section-title">${esc(v.n)}</div>
   <div class="playerwrap" data-yt="1">${navigator.onLine === false ? voffHtml() : `<iframe id="ytframe" src="https://www.youtube-nocookie.com/embed/${esc(v.yt)}?enablejsapi=1&cc_load_policy=1&origin=${encodeURIComponent(location.origin)}${vpStart(v.yt)}" title="${esc(v.n)}" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>`}</div>
@@ -642,7 +670,7 @@ function watch(gid, li, vi) {
     ${qrBtn(u, v.n)}
     ${nu ? `<a class="nextbtn" href="${nu}">المهارة التالية ‹</a>` : ''}
   </div>
-  <div id="vtools" class="vtools" hidden></div><div id="vnext" class="vnextcard" hidden></div>`;
+  <div id="vtools" class="vtools" hidden></div>${chHtml(v)}<div id="vnext" class="vnextcard" hidden></div>`;
 }
 function saved() {
   const s = getSaved();
@@ -1824,7 +1852,7 @@ if (__saq) {
           var l = (typeof p.li === 'number') ? g.lessons[p.li]
             : g.lessons.find(function (x) { return x.title === p.lesson; });
           if (!l || l.videos.some(function (v) { return v.yt === p.yt; })) return;
-          var vm = metaOf(p); l.videos.push({ n: String(p.n).slice(0, 200), yt: p.yt, cmeta: vm });
+          var vm = metaOf(p); l.videos.push({ n: String(p.n).slice(0, 200), yt: p.yt, cmeta: vm, ch: chSan(p.ch) });
           SEARCH.push({ k: metaKeys(vm), t: String(p.n) + ' — ' + l.title + ' · ' + g.title, u: vHash(g, g.lessons.indexOf(l), l.videos.length - 1) });
           applied++;
         } else if (it.type === 'lesson') {
@@ -1832,7 +1860,7 @@ if (__saq) {
           if (!g2 || !p.title || g2.lessons.some(function (x) { return x.title === p.title; })) return;
           var vids = (Array.isArray(p.videos) ? p.videos : [])
             .filter(function (v) { return v && YT.test(v.yt || '') && v.n; })
-            .map(function (v) { return { n: String(v.n).slice(0, 200), yt: v.yt, ord: ordOf(v) }; });
+            .map(function (v) { return { n: String(v.n).slice(0, 200), yt: v.yt, ord: ordOf(v), ch: chSan(v.ch) }; });
           var nl = { cid: String(it.id || ''), ord: ordOf(p), title: String(p.title).slice(0, 120), label: String(p.label || '').slice(0, 120), videos: vids, cmeta: metaOf(p), term: String(p.term || '').slice(0, 80), unit: String(p.unit || '').slice(0, 80), skills: (Array.isArray(p.skills) ? p.skills : []).filter(function (x) { return typeof x === 'string' && x.trim(); }).slice(0, 20).map(function (x) { return x.trim().slice(0, 80); }) };
           if (p.quiz && QUIZSETS[p.quiz]) nl.quiz = p.quiz;
           g2.lessons.push(nl);
