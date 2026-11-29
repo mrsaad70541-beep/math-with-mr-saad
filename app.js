@@ -64,6 +64,32 @@ function logErr(kind, msg, src, line) {
 window.addEventListener('error', (e) => logErr('error', e.message, e.filename, e.lineno));
 window.addEventListener('unhandledrejection', (e) => logErr('promise', String(e.reason && e.reason.name || 'Error') + ':', '', 0));
 function localKeys() { const k = []; try { for (let i = 0; i < localStorage.length; i++) { const n = localStorage.key(i); if (n && n.indexOf('saad.') === 0) k.push(n); } } catch (e) { /* none */ } return k; }
+/* progress transfer (local only; the file moves only if the user moves it): see transfer.js */
+function exportProgress() {
+  try {
+    const t = SaadTransfer.exportText((k) => localStorage.getItem(k));
+    const u = URL.createObjectURL(new Blob([t], { type: 'application/json' }));
+    const a = document.createElement('a'); a.href = u; a.download = 'saad-progress-' + new Date().toISOString().slice(0, 10) + '.json';
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000);
+    toast('تم حفظ ملف تقدّمك على جهازك');
+  } catch (e) { toast('تعذّر حفظ الملف'); }
+}
+function importProgress(inp) {
+  const f = inp.files && inp.files[0]; inp.value = '';
+  if (!f) return;
+  if (f.size > SaadTransfer.MAX_BYTES) { toast('الملف كبير وغير صالح'); return; }
+  const rd = new FileReader();
+  rd.onerror = () => toast('تعذّرت قراءة الملف');
+  rd.onload = () => {
+    const r = SaadTransfer.importMerge(String(rd.result), (k) => localStorage.getItem(k));
+    if (!r.ok) { toast('هذا الملف ليس ملف تقدّم صالحًا'); return; }
+    try { Object.keys(r.merged).forEach((k) => localStorage.setItem(k, r.merged[k])); } catch (e) { toast('تعذّر الحفظ في هذا المتصفح'); return; }
+    const n = Object.keys(r.summary).reduce((s, k) => s + r.summary[k].added, 0);
+    toast(n ? 'تم دمج تقدّمك (' + n + ' عنصر جديد)' : 'لا جديد في هذا الملف'); route();
+  };
+  rd.readAsText(f);
+}
+window.exportProgress = exportProgress; window.importProgress = importProgress;
 function askClearLocal() { const b = document.getElementById('clrbox'); if (b) b.hidden = !b.hidden; }
 function doClearLocal() { localKeys().forEach((n) => localStorage.removeItem(n)); toast('تم حذف بيانات هذا الجهاز'); location.hash = '#/'; route(); }
 function clearErrLog() { try { localStorage.removeItem(ERRKEY); } catch (e) { /* none */ } route(); }
@@ -1498,6 +1524,8 @@ function account() {
     <div class="qhead">الخصوصية وبيانات هذا الجهاز</div>
     <p style="font-size:13.5px;line-height:1.9;color:var(--mut);margin:6px 0 0">تقدّمك وتفضيلاتك وملاحظاتك وسجل الأخطاء محفوظة في هذا المتصفح، ولا يرسلها التطبيق تلقائيًا. الخدمات الخارجية التي يستخدمها التطبيق (المحتوى والخطوط ويوتيوب) تستقبل معلومات الاتصال المعتادة، وتفاصيلها في صفحة الخصوصية.</p>
     <div class="themerow"><a class="tbtn" href="#/privacy" style="text-align:center;text-decoration:none">صفحة الخصوصية</a><button type="button" class="tbtn" onclick="askClearLocal()">حذف بيانات هذا الجهاز</button></div>
+    <div class="themerow" id="xfer"><button type="button" class="tbtn" onclick="exportProgress()">حفظ تقدّمي في ملف</button><button type="button" class="tbtn" onclick="document.getElementById('pimp').click()">استعادة تقدّمي من ملف</button><input type="file" id="pimp" accept=".json,application/json" hidden onchange="importProgress(this)"></div>
+    <p style="font-size:12.5px;line-height:1.8;color:var(--mut);margin:4px 0 0">الملف يُحفظ على جهازك فقط ولا يُرسل لأي مكان. انقله بنفسك لجهاز آخر ثم استعده هناك؛ يُدمج مع ما فيه ولا يمسح شيئًا. لا يشمل سجل الأخطاء ولا بنك الأخطاء ولا الكتب.</p>
     <div id="clrbox" hidden style="margin-top:12px;font-size:13.5px;line-height:1.9">
       <p style="margin:0 0 8px">سيُحذف من هذا المتصفح فقط: المحفوظات، آخر ما شاهدت، مواضع المشاهدة، أخطائي، نتائج الاختبارات والتحديات، الإنجازات والأهداف والخطة، تقدّم الكتاب والإشارات والملاحظات، المظهر وحجم النص، الإشعارات التي أغلقتها، وسجل الأخطاء التقني. لا يُحذف أي حساب في يوتيوب أو جوجل، ولا أي بيانات خارج هذا الجهاز، ولا نسخة التطبيق المخزّنة للعمل دون إنترنت. لا يمكن التراجع.</p>
       <div class="themerow"><button type="button" class="tbtn on" onclick="doClearLocal()">نعم، احذف بيانات هذا الجهاز</button><button type="button" class="tbtn" onclick="askClearLocal()">إلغاء</button></div>
