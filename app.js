@@ -1219,11 +1219,10 @@ function bkEdInit() {
 }
 function curPages() {
   const src = CURBK && BOOKS[CURBK] ? BOOKS[CURBK].pages : BOOK;
-  if (!CURBK) return src;
-  const ed = bkEd(), out = [];
+  const ed = CURBK ? bkEd() : null, out = []; // legacy sample book (no book id): no edition filter, but PDF items still expand per page
   src.forEach((p) => {
-    if ((p.ed || '') !== ed) return;
-    if (p.pdf && p.pc > 0) { for (let i = 1; i <= p.pc; i++) out.push({ pdf: p.pdf, pno: i, pcnt: p.pc, t: p.t + ' — صفحة ' + i, cid: p.cid }); return; }
+    if (ed !== null && (p.ed || '') !== ed) return;
+    if (p.pdf && p.pc > 0) { for (let i = 1; i <= p.pc; i++) out.push({ pdf: p.pdf, pno: i, pcnt: p.pc, t: p.t + ' — صفحة ' + i, cid: p.cid, ed: p.ed || '' }); return; }
     out.push(p);
   });
   return out;
@@ -1237,7 +1236,7 @@ function readerVid(ed, url) {
 }
 function readerHref(pg) {
   if (!(pg.pno > 0) || !pg.pdf) return ''; // curPages() expansion drops ed: the active edition is bkEd()
-  return 'reader/pdfview.html?v=2#book=' + (CURBK || 'main') + '&v=' + readerVid(CURBK ? bkEd() : (pg.ed || ''), pg.pdf) + (pg.cid && /^[\w-]{1,40}$/.test(pg.cid) ? '&c=' + pg.cid : '') + '&page=' + pg.pno;
+  return 'reader/pdfview.html?v=2' + (window.__pvOn ? '&pv=1' : '') + '#book=' + (CURBK || 'main') + '&v=' + readerVid(CURBK ? bkEd() : (pg.ed || ''), pg.pdf) + (pg.cid && /^[\w-]{1,40}$/.test(pg.cid) ? '&c=' + pg.cid : '') + '&page=' + pg.pno;
 }
 function bkUrl(n, ed) {
   if (!CURBK) return '#/book/' + n;
@@ -2082,7 +2081,7 @@ if (__saq) {
     if (window.__pvBoot) return; window.__pvBoot = true;
     if (!/^#\/preview-embed\/?$/.test(location.hash || '')) return;
     var ORIGIN = 'https://secureadmin.mrsaad70541.workers.dev';
-    var pvActive = false, pvTarget = null, pvBar = null, readyTimer = null;
+    var pvActive = false, pvTarget = null, pvScope = null, pvBar = null, readyTimer = null;
     // Faithful in-memory SNAPSHOT of real storage: every Storage method operates on the
     // snapshot only, so update/remove/clear of EXISTING keys behave exactly like real
     // storage while never touching it. Installation is verified by a live probe; if the
@@ -2196,8 +2195,22 @@ if (__saq) {
       if (it.type === 'quiz' && p.id && QUIZSETS[p.id]) return '#/test/' + p.id;
       if (it.type === 'file') return '#/files/' + (LIB_CATS.some(function (c) { return c.id === p.cat; }) ? p.cat : 'educational');
       if (it.type === 'book') {
-        var bpi = BOOK.findIndex(function (x) { return x.cid === String(it.id); });
-        return bpi >= 0 ? '#/book/' + (bpi + 1) : '#/book';
+        // First page of THIS item in the real route the app would use (named book -> #/bk/<slug>[/<ed>]/<n>; legacy -> #/book/<n>),
+        // counting PDF items as one page per PDF page like curPages(). Falls back to the book home when not found.
+        var span = function (x) { return (x.pdf && x.pc > 0) ? x.pc : 1; };
+        if (typeof p.bk === 'string' && p.bk.trim()) {
+          var pbn = p.bk.trim().slice(0, 80), ph = 0;
+          for (var pj = 0; pj < pbn.length; pj++) ph = (ph * 31 + pbn.charCodeAt(pj)) | 0;
+          var pslug = (typeof p.bi === 'string' && /^[a-z0-9-]{1,24}$/.test(p.bi)) ? 'b-' + p.bi : 'k' + Math.abs(ph).toString(36);
+          var pbk = BOOKS[pslug], ped = (typeof p.ed === 'string' && /^[0-9A-Za-z-]{1,24}$/.test(p.ed)) ? p.ed : '';
+          if (!pbk) return '#/book';
+          var pn = 1, pfound = false;
+          pbk.pages.forEach(function (x) { if (pfound || (x.ed || '') !== ped) return; if (x.cid === String(it.id)) pfound = true; else pn += span(x); });
+          return '#/bk/' + pslug + (ped ? '/' + ped : '') + '/' + (pfound ? pn : 1);
+        }
+        var ln = 1, lfound = false;
+        BOOK.forEach(function (x) { if (lfound) return; if (x.cid === String(it.id)) lfound = true; else ln += span(x); });
+        return lfound ? '#/book/' + ln : '#/book';
       }
       if (it.type === 'section') {
         if ((p.track === 'qudurat' || p.track === 'leh') && DATA[p.track]) {
@@ -2229,13 +2242,16 @@ if (__saq) {
       return txt.indexOf(m) !== -1 ? 'rendered' : 'pending';
     }
     window.addEventListener('hashchange', function () {
-      if (pvActive && pvTarget && location.hash !== pvTarget) location.reload(); // exit = full state reset
+      // Exit = full state reset. Paging inside the previewed book (same book route prefix, numeric page only) is NOT an exit;
+      // any other route change (another book/edition, home, a different section) still resets.
+      var pvIn = pvScope && location.hash.indexOf(pvScope) === 0 && /^(?:[0-9A-Za-z-]{1,24}\/)?\d{1,4}(\?.*)?$/.test(location.hash.slice(pvScope.length));
+      if (pvActive && pvTarget && location.hash !== pvTarget && !pvIn) location.reload();
     });
     window.addEventListener('message', function (e) {
       if (e.origin !== ORIGIN || e.source !== window.parent || pvActive) return;
       var it = e.data && e.data.saadPreview;
       if (!it || typeof it !== 'object' || typeof it.id !== 'string' || typeof it.type !== 'string') return;
-      pvActive = true; if (readyTimer) { clearInterval(readyTimer); readyTimer = null; }
+      pvActive = true; if (readyTimer) { clearInterval(readyTimer); readyTimer = null; } window.__pvOn = true; // reader links from this preview open the reader in owner-preview mode (?pv=1)
       var apply = function () { // exactly once, after the public feed settles
         var vis = visOf(it);
         var applied = 0;
@@ -2245,6 +2261,8 @@ if (__saq) {
         }
         showBanner(truthText(it, applied), false);
         pvTarget = targetOf(it);
+        var pvm = /^(#\/book\/|#\/bk\/[^\/]+\/)(?:[0-9A-Za-z-]{1,24}\/)?\d{1,4}$/.exec(pvTarget);
+        pvScope = pvm ? pvm[1] : null;
         location.hash = pvTarget;
         var pvTries = 0;
         var pvIv = setInterval(function () { // poll the ROUTER'S DOM RESULT; the wait is not the proof
