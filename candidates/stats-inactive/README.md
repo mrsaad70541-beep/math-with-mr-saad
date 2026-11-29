@@ -18,3 +18,16 @@ Limits, stated plainly
 - inp and lcp/cls are lab Chrome buckets, not field data. The inp test used a synthetic 260 ms click handler.
 - Bundled quizzes have no CMS id, so they send nothing.
 - Retention in the worker is 396 days with a plain delete (no monthly merge).
+
+## Running the tests from a fresh clone (portability and dependencies)
+Required, none of it in this repo: a local copy of the worker source with a local wrangler dev setup (the worker source is not published here), puppeteer-core with a Chrome binary, and Node 20+.
+1. Create a local D1 and load fixtures/synthetic-d1.sql (wrangler d1 execute DB --local --persist-to ./.state --file fixtures/synthetic-d1.sql).
+2. Start the dev worker with --persist-to ./.state, vars STATS_ENABLED=1, APP_ORIGIN=https://app.test, SESSION_SECRET (any 16+ chars) and OWNER_LOGIN=owner. Export LOCAL_DEV_SECRET with the same SESSION_SECRET for the tests that mint sessions.
+3. Copy the app files from the repo into ./app-copy and apply app-hooks.patch to app.js (tests t3, t4q and t5v load that copy; the real index.html is never modified).
+4. Reset between runs: DELETE FROM stats_daily; DELETE FROM stat_rl (counts add up across runs and the rate limit is 60 per minute).
+
+Which test needs what
+- t.mjs (client on a stub page), t2.mjs (server, admin stats, cleanup), t3/t4q/t5v (real app): need the live-equivalent worker only (the shipped v8e15 behavior, stats flag on).
+- t2.mjs: its exact-count checks need an empty stats_daily.
+- t79.mjs: a PROTOTYPE. It needs a worker with an extra local-only teacher role policy that is NOT part of the live worker and is NOT in this repo, so t79 cannot run from this repo alone. Treat it as a record of the policy checks, not a runnable test. The role is deny-by-default and has no real login.
+- The dashboard wording shown in screenshots (event counts, not people) is also a local worker change, not deployed.
