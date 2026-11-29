@@ -12,6 +12,56 @@ window.pdfjsLib = pdfjsLib;
 // (edition, pdf) entries deduplicate; a different PDF or edition gets a different id and never reuses saved data.
 var CONTENT_URL = 'https://secureadmin.mrsaad70541.workers.dev/api/public/content';
 var MANIFEST = { books: [] };
+/* Owner draft preview (?pv=1, only inside the admin preview page's iframe). The admin preview page hands THIS reader the one item
+   being previewed by postMessage; it is merged into the in-memory manifest only (never the public feed, never persisted).
+   Accepted only from the direct parent at the worker origin; localStorage is replaced by an in-memory copy for the whole page. */
+var PV_ORIGIN = 'https://secureadmin.mrsaad70541.workers.dev';
+var PV = false, PV_STORE_OK = true;
+try { PV = window.parent !== window && /(?:^|[?&])pv=1(?:&|$)/.test(location.search); } catch (e) { PV = false; }
+if (PV) {
+  try {
+    var pvReal = window.localStorage, pvSnap = new Map();
+    for (var pvi = 0; pvi < pvReal.length; pvi++) { var pvk = pvReal.key(pvi); if (pvk !== null) pvSnap.set(pvk, pvReal.getItem(pvk)); }
+    var pvShim = {
+      getItem: function (k) { k = String(k); return pvSnap.has(k) ? pvSnap.get(k) : null; },
+      setItem: function (k, v) { pvSnap.set(String(k), String(v)); },
+      removeItem: function (k) { pvSnap.delete(String(k)); },
+      clear: function () { pvSnap.clear(); },
+      key: function (i) { var ks = Array.from(pvSnap.keys()); return (i >= 0 && i < ks.length) ? ks[i] : null; },
+      get length() { return pvSnap.size; }
+    };
+    Object.defineProperty(window, 'localStorage', { configurable: true, get: function () { return pvShim; } });
+    var pvProbe = 'saad.pvprobe.' + Date.now(), pvBefore = pvReal.getItem(pvProbe);
+    window.localStorage.setItem(pvProbe, '1');
+    PV_STORE_OK = window.localStorage === pvShim && window.localStorage.getItem(pvProbe) === '1' && pvReal.getItem(pvProbe) === pvBefore;
+    window.localStorage.removeItem(pvProbe);
+  } catch (e) { PV_STORE_OK = false; } // fail closed below: no manifest, nothing rendered
+}
+if (PV) { // visible owner-preview banner + explicit way back to the admin preview (a fresh preview boot re-requests the item)
+  var pvBar = document.createElement('div');
+  pvBar.id = 'pvBar'; pvBar.setAttribute('dir', 'rtl');
+  pvBar.style.cssText = 'position:fixed;left:0;right:0;bottom:0;z-index:9999;background:#1b365d;color:#fff;padding:10px 14px;font-size:14px;display:flex;justify-content:space-between;align-items:center;gap:10px';
+  var pvTxt = document.createElement('span'); pvTxt.textContent = 'معاينة قبل النشر — هذا العنصر لا يراه الطلاب';
+  var pvBtn = document.createElement('button'); pvBtn.type = 'button'; pvBtn.textContent = 'العودة للمعاينة';
+  pvBtn.style.cssText = 'background:#e8b23a;color:#1a1206;border:0;border-radius:8px;padding:6px 12px;font-weight:700;cursor:pointer;flex:none';
+  pvBtn.onclick = function () { location.href = new URL('../#/preview-embed', location.href).href; };
+  pvBar.appendChild(pvTxt); pvBar.appendChild(pvBtn); document.body.appendChild(pvBar);
+}
+function pvGetItem() { // resolves with the previewed book item, or rejects (timeout ~9s)
+  return new Promise(function (res, rej) {
+    var done = false, n = 0, iv = null;
+    function onMsg(e) {
+      if (e.origin !== PV_ORIGIN || e.source !== window.parent) return;
+      var it = e.data && e.data.saadPreviewItem;
+      if (!it || typeof it !== 'object' || typeof it.id !== 'string' || it.type !== 'book') return;
+      done = true; window.removeEventListener('message', onMsg); if (iv) clearInterval(iv); res(it);
+    }
+    window.addEventListener('message', onMsg);
+    function ping() { try { window.parent.postMessage({ saadReaderReady: true }, PV_ORIGIN); } catch (e) { } }
+    ping();
+    iv = setInterval(function () { if (done) return; if (++n > 12) { clearInterval(iv); window.removeEventListener('message', onMsg); rej(new Error('pv timeout')); return; } ping(); }, 700);
+  });
+}
 function payloadOf(it) {
   var p = it && it.payload;
   if (typeof p === 'string') { try { p = JSON.parse(p); } catch (e) { return null; } }
@@ -105,8 +155,13 @@ function buildManifest(items) {
   MANIFEST.books = books;
 }
 function loadManifestOnce() {
+  if (PV && !PV_STORE_OK) return Promise.reject(new Error('pv storage isolation failed'));
   return fetch(CONTENT_URL, { credentials: 'omit' }).then(function (r) { if (!r.ok) throw new Error('content http ' + r.status); return r.json(); })
-    .then(function (d) { buildManifest(d && d.items); });
+    .then(function (d) {
+      var items = (d && Array.isArray(d.items)) ? d.items : [];
+      if (!PV) { buildManifest(items); return; }
+      return pvGetItem().then(function (pit) { buildManifest(items.filter(function (x) { return !x || x.id !== pit.id; }).concat([pit])); });
+    });
 }
 var READY = loadManifestOnce();
 /*MANIFEST-END*/
@@ -303,7 +358,7 @@ $('zout').onclick = function () { scale = Math.max(0.4, scale - 0.2); render(); 
 $('fit').onclick = function () { if (!doc) return; doc.getPage(page).then(function (p) { var w = Math.min(document.body.clientWidth - 20, 1100); scale = w / p.getViewport({ scale: 1 }).width; render(); }); };
 $('bm').onclick = function () { var bms = jget(storeKey('bm'), [], isArr); var i = bms.indexOf(page); if (i >= 0) bms.splice(i, 1); else { bms.push(page); bms.sort(function (a, b) { return a - b; }); } jset(storeKey('bm'), bms); render(); };
 $('bookSel').onchange = function () { var v = $('bookSel').value; if (!v) return; var parts = v.split('|'); chooseVersion(parts[0], parts[1]); };
-$('share').onclick = function () { var u = location.origin + location.pathname + location.search + '#book=' + bookId + '&v=' + ver + (cid ? '&c=' + cid : '') + '&page=' + page; (navigator.clipboard ? navigator.clipboard.writeText(u) : Promise.reject()).then(function () { $('share').textContent = 'نُسخ الرابط'; setTimeout(function () { $('share').textContent = 'مشاركة الصفحة'; }, 1500); }, function () { prompt('انسخ الرابط:', u); }); };
+$('share').onclick = function () { if (PV) { $('share').textContent = 'المشاركة بعد النشر'; return; }  var u = location.origin + location.pathname + location.search + '#book=' + bookId + '&v=' + ver + (cid ? '&c=' + cid : '') + '&page=' + page; (navigator.clipboard ? navigator.clipboard.writeText(u) : Promise.reject()).then(function () { $('share').textContent = 'نُسخ الرابط'; setTimeout(function () { $('share').textContent = 'مشاركة الصفحة'; }, 1500); }, function () { prompt('انسخ الرابط:', u); }); };
 
 // ---- sidebar: DOM-built (no untrusted text in innerHTML), close button, Escape, focus management ----
 var sideLastFocus = null, sideOwner = null;
