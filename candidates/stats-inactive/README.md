@@ -14,20 +14,21 @@ Limits, stated plainly
 - share counts a share ATTEMPT (the hook runs before the share dialog or copy, so a completed share is not verifiable).
 - q_wrong is quiz-level (key = quiz item id). It does not give the hardest questions. A question-level metric would need new identifiers and a privacy design, so it is not built.
 - visit for books uses the page item id of the requested book page. No book-level id exists.
-- lesson_done is not wired. The app has no lesson-completion event. The owner must define "completed".
+- lesson_done is not wired. The app has no lesson-completion event. The owner must define "completed". This is a definition the owner has not given, separate from the hooks and test gaps above.
 - inp and lcp/cls are lab Chrome buckets, not field data. The inp test used a synthetic 260 ms click handler.
 - Bundled quizzes have no CMS id, so they send nothing.
 - Retention in the worker is 396 days with a plain delete (no monthly merge).
 
 ## Running the tests from a fresh clone (portability and dependencies)
-Required, none of it in this repo: a local copy of the worker source with a local wrangler dev setup (the worker source is not published here), puppeteer-core with a Chrome binary, and Node 20+.
-1. Create a local D1 and load fixtures/synthetic-d1.sql (wrangler d1 execute DB --local --persist-to ./.state --file fixtures/synthetic-d1.sql).
-2. Start the dev worker with --persist-to ./.state, vars STATS_ENABLED=1, APP_ORIGIN=https://app.test, SESSION_SECRET (any 16+ chars) and OWNER_LOGIN=owner. Export LOCAL_DEV_SECRET with the same SESSION_SECRET for the tests that mint sessions.
-3. Copy the app files from the repo into ./app-copy and apply app-hooks.patch to app.js (tests t3, t4q and t5v load that copy; the real index.html is never modified).
-4. Reset between runs: DELETE FROM stats_daily; DELETE FROM stat_rl (counts add up across runs and the rate limit is 60 per minute).
+One command: `WORKER_DIR=... WRANGLER=... PUPPETEER_DIR=... ./run-local.sh` (see the header of run-local.sh). It builds a throwaway work folder, loads fixtures/synthetic-d1.sql into a local D1, applies app-hooks.patch to a COPY of the app (the real index.html and app.js are never modified), starts a local dev worker with STATS_ENABLED=1, resets stats_daily and stat_rl before each test file, and fails loudly if a test prints no results.
+Still required, and not in this repo: a local folder with the worker source (worker.mjs) and a wrangler.toml with a D1 binding DB and vars APP_BASE, APP_ORIGIN=https://app.test, SESSION_SECRET, OWNER_LOGIN=owner (the worker source is not published here); wrangler; puppeteer-core with Chrome at /usr/bin/google-chrome; Node 20+.
+
+Last run (2026-11-29, local, synthetic data, lab Chrome, worker = the deployed bytes bb8ebff5 plus the dashboard wording change below): t 7/7, t2 13/13, t3 12/12, t4q 4/4, t5v 8/8, t6dash 7/7. Earlier text in this file counted 9 for the CMS lesson/challenge/video/book group; the current t5v prints 8 checks.
+- app-hooks.patch was regenerated on 2026-11-29: the earlier patch no longer applied to the current app.js (one hunk failed after the unrelated grade-route change). The new patch applies cleanly (git apply --check) and app.js still passes node --check with it.
+- t6dash.mjs (new) opens the owner dashboard with a locally minted session and checks the wording. Against the deployed worker bytes it fails 6 of 7 checks (the deployed dashboard says values under the minimum are hidden "for privacy protection", does not say the numbers are events, labels shares as completed shares, and labels q_wrong as questions students got wrong). Against the corrected inactive worker it passes 7/7. The corrected worker file is NOT in this repo and is NOT deployed: deploying it is a worker change, left for the owner's decision.
+- t79.mjs stays a prototype: it needs a worker with a local-only role policy that is not part of the live worker.
+- t.mjs, t3, t4q and t5v use createRequire("./"), which current Node rejects; run-local.sh patches that line in its throwaway copy.
 
 Which test needs what
-- t.mjs (client on a stub page), t2.mjs (server, admin stats, cleanup), t3/t4q/t5v (real app): need the live-equivalent worker only (the shipped v8e15 behavior, stats flag on).
-- t2.mjs: its exact-count checks need an empty stats_daily.
-- t79.mjs: a PROTOTYPE. It needs a worker with an extra local-only teacher role policy that is NOT part of the live worker and is NOT in this repo, so t79 cannot run from this repo alone. Treat it as a record of the policy checks, not a runnable test. The role is deny-by-default and has no real login.
-- The dashboard wording shown in screenshots (event counts, not people) is also a local worker change, not deployed.
+- t.mjs (client on a stub page), t2.mjs (server, admin stats, cleanup), t3/t4q/t5v (real app), t6dash.mjs (dashboard wording): need the live-equivalent worker with the stats flag on.
+- t2.mjs: its exact-count checks need an empty stats_daily (run-local.sh resets it).
