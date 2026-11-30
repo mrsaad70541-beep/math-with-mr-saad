@@ -10,7 +10,7 @@ QUDRAT.skills.forEach((s,i)=>{s.short=["الجمع والطرح", "مجاميع 
 // Load the five-card skill interface after the main app has initialized.
 window.addEventListener('load', function () {
   var s = document.createElement('script');
-  s.src = 'five-cards.js?v=1';
+  s.src = 'five-cards.js?v=2';
   s.defer = true;
   document.body.appendChild(s);
 });
