@@ -315,6 +315,9 @@ window.saSearch = saSearch;
 
 /* ===== icons (line SVG) ===== */
 const IC = {
+  pdf: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h4"/></svg>',
+  quiz: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="m8 9 1.5 1.5L12 8"/><path d="M14 9.5h3M8 15h9"/></svg>',
+  vid: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="m10 9.5 5 2.5-5 2.5Z"/></svg>',
   cap: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4 2 9l10 5 10-5Z"/><path d="M6 11.5V16c0 1.5 2.7 3 6 3s6-1.5 6-3v-4.5"/><path d="M22 9v5"/></svg>',
   bulb: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6"/><path d="M10 21h4"/><path d="M12 3a6 6 0 0 0-4 10.5c.7.6 1 1.5 1 2.5h6c0-1 .3-1.9 1-2.5A6 6 0 0 0 12 3Z"/></svg>',
   sigma: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M17 5H7l6 7-6 7h10"/></svg>',
@@ -551,10 +554,10 @@ function track(tid) {
   const t = DATA[tid];
   let h = `<a class="back" href="#/">‹ الرئيسية</a><div class="section-title">${esc(t.title)} — ${esc(t.subtitle)}</div>`;
   if (tid === 'qudurat') {
-    QUDURAT_CHAPTERS.forEach((c, i) => {
-      h += `<div class="vrow"><span class="vn">${esc(c)}</span><span class="badge soon">قريبًا</span></div>`;
+    (window.QUDRAT ? window.QUDRAT.skills : []).forEach((s) => {
+      h += `<a class="card" href="#/t/qudurat/s/${s.n}"><span class="chip">${s.n}</span><span class="txt"><h2>${esc(s.t)}</h2></span><span class="arrow">‹</span></a>`;
     });
-    h += `<div class="note">مكتبة القدرات جاهزة التنظيم حسب أبواب الكتاب المعتمد — الفيديوهات هتتضاف هنا أول ما تتنشر</div>`;
+    if (!window.QUDRAT) h += `<div class="note">قريبًا — شغالين على تجهيز المكتبة كاملة</div>`;
   } else if (tid === 'leh') {
     h += `<div class="vrow">${saveBtn('#/v/' + LEH_SAMPLE.yt, LEH_SAMPLE.n)}<span class="vn">${esc(LEH_SAMPLE.n)}<span class="vsub">${esc(LEH_SAMPLE.t)}</span></span><a class="play" href="#/v/${LEH_SAMPLE.yt}">${IC.play} تشغيل</a></div>`;
     LEH_CATS.forEach((c) => {
@@ -566,6 +569,18 @@ function track(tid) {
     h += `<a class="card" href="#/t/${tid}/c/${i}"><span class="chip">${i + 1}</span><span class="txt"><h2>${esc(gr.title)}</h2></span><span class="arrow">‹</span></a>`;
   });
   return h;
+}
+function qudratSkill(n) {
+  const Q = window.QUDRAT, s = Q && Q.skills.find((x) => x.n === n);
+  if (!s) return '<a class="back" href="#/t/qudurat">‹ القدرات الكمي</a><div class="note">هذه المهارة غير متاحة حاليًا.</div>';
+  const nm = esc(s.t);
+  const row = (ic, lab, href, ext) => `<div class="vrow"><span class="ic" style="width:22px;height:22px;flex:none;color:var(--gold-ink)">${ic}</span><span class="vn">${lab}<span class="vsub">${nm}</span></span>` +
+    (href ? `<a class="play" href="${esc(href)}"${ext ? ' target="_blank" rel="noopener"' : ''}>${ext ? 'فتح' : IC.play + ' تشغيل'}</a>` : `<a class="play off" href="#/soon">قريبًا</a>`) + '</div>';
+  const pdf = s.pdf && /^[a-f0-9]{24}$/.test(s.pdf) ? Q.worker + '/api/pdf/' + s.pdf : '';
+  const ex = Q.examOpen ? Q.worker + '/exam' : '';
+  const vu = s.video && /^v\d{2}$/.test(s.video) && Q.videoBase ? Q.videoBase + s.video + '.mp4' : '';
+  return `<a class="back" href="#/t/qudurat">‹ القدرات الكمي</a><div class="section-title">${nm}</div>` +
+    row(IC.pdf, 'PDF', pdf, true) + row(IC.quiz, 'تفاعلي', ex, true) + row(IC.vid, 'فيديو', '', false).replace(vu ? /<a class="play off" href="#\/soon">قريبًا<\/a>/ : /$^/, '') + (vu ? `<video class="qvid" controls playsinline preload="none" src="${esc(vu)}" style="display:block;width:100%;max-width:420px;margin:8px auto;border-radius:12px;background:#000"></video>` : '');
 }
 function trackGroup(tid, ci) {
   const t = DATA[tid];
@@ -1635,6 +1650,7 @@ function route() {
     else html = '<a class="back" href="#/manhag">‹ المنهج المصري</a><div class="note">هذا الدرس غير متاح حاليًا.</div>';
   }
   else if (p[0] === 'g') html = DATA.grades.some((x) => x.id === p[1]) ? grade(p[1]) : '<a class="back" href="#/manhag">‹ المنهج المصري</a><div class="note">هذا الصف غير متاح حاليًا.</div>';
+  else if (p[0] === 't' && p[1] === 'qudurat' && p[2] === 's') html = qudratSkill(+p[3]);
   else if (p[0] === 't' && p[2] === 'c') html = trackGroup(p[1], +p[3]);
   else if (p[0] === 't') html = track(p[1]);
   else if (p[0] === 'test') html = test(p[1]);
