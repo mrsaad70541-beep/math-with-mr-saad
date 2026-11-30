@@ -1,4 +1,4 @@
-const C = 'saad-public-v170q';
+const C = 'saad-public-v171q';
 self.addEventListener('install', (e) => e.waitUntil(
   caches.open(C).then((c) => c.addAll(['./','./index.html','./style.css?v=65','./data.js?v=10','./lab.js?v=14','./theorems.js?v=53','./mathx.js?v=2','./transfer.js?v=1','./qudrat.js?v=4','./app.js?v=115','./qr.js?v=1','./manifest.webmanifest','./icon.svg','./favicon.svg','./s/g1-l0-v0.html','./s/g2-l0-v0.html','./s/g2-l0-v1.html','./s/g3-l0-v0.html','./s/g3-l0-v1.html','./s/g3-l0-v2.html','./s/lesson-g1-l0.html','./s/lesson-g2-l0.html','./s/lesson-g3-l0.html'])).then(() => self.skipWaiting())
 ));
