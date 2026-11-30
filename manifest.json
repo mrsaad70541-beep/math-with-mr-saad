@@ -1,0 +1,16 @@
+{
+  "id": "./",
+  "name": "رياضيات سعد",
+  "short_name": "رياضيات سعد",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "dir": "rtl",
+  "lang": "ar",
+  "background_color": "#F7F9FC",
+  "theme_color": "#102B49",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "maskable" }
+  ]
+}
