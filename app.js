@@ -576,11 +576,11 @@ function qudratSkill(n) {
   const nm = esc(s.t);
   const row = (ic, lab, href, ext) => `<div class="vrow"><span class="ic" style="width:22px;height:22px;flex:none;color:var(--gold-ink)">${ic}</span><span class="vn">${lab}<span class="vsub">${nm}</span></span>` +
     (href ? `<a class="play" href="${esc(href)}"${ext ? ' target="_blank" rel="noopener"' : ''}>${ext ? 'فتح' : IC.play + ' تشغيل'}</a>` : `<a class="play off" href="#/soon">قريبًا</a>`) + '</div>';
-  const pdf = s.pdf && /^[a-f0-9]{24}$/.test(s.pdf) ? Q.worker + '/api/pdf/' + s.pdf : '';
+  const pdf = s.pdf === true && Q.examOpen ? Q.worker + '/exam' : '';
   const ex = Q.examOpen ? Q.worker + '/exam' : '';
-  const vu = s.video && /^v\d{2}$/.test(s.video) && Q.videoBase ? Q.videoBase + s.video + '.mp4' : '';
+  const vu = s.video === true && Q.examOpen ? Q.worker + '/exam' : '';
   return `<a class="back" href="#/t/qudurat">‹ القدرات الكمي</a><div class="section-title">${nm}</div>` +
-    row(IC.pdf, 'PDF', pdf, true) + row(IC.quiz, 'تفاعلي', ex, true) + row(IC.vid, 'فيديو', '', false).replace(vu ? /<a class="play off" href="#\/soon">قريبًا<\/a>/ : /$^/, '') + (vu ? `<video class="qvid" controls playsinline preload="none" src="${esc(vu)}" style="display:block;width:100%;max-width:420px;margin:8px auto;border-radius:12px;background:#000"></video>` : '');
+    row(IC.pdf, 'PDF', pdf, true) + row(IC.quiz, 'تفاعلي', ex, true) + row(IC.vid, 'فيديو', vu, true);
 }
 function trackGroup(tid, ci) {
   const t = DATA[tid];
