@@ -14,3 +14,9 @@ window.addEventListener('load', function () {
   s.defer = true;
   document.body.appendChild(s);
 });
+
+// Prefer the small installable manifest with explicit id/scope and separate icon purposes.
+(function () {
+  var m = document.querySelector('link[rel="manifest"]');
+  if (m) m.href = 'manifest.json?v=1';
+})();
