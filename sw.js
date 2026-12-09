@@ -1,6 +1,6 @@
-const C = 'saad-public-v174q';
+const C = 'saad-public-v175q';
 self.addEventListener('install', (e) => e.waitUntil(
-  caches.open(C).then((c) => c.addAll(['./','./index.html','./style.css?v=65','./data.js?v=10','./lab.js?v=14','./theorems.js?v=53','./mathx.js?v=2','./transfer.js?v=1','./qudrat.js?v=5','./app.js?v=116','./five-cards.js?v=1','./qr.js?v=1','./manifest.webmanifest','./icon.svg','./favicon.svg','./s/g1-l0-v0.html','./s/g2-l0-v0.html','./s/g2-l0-v1.html','./s/g3-l0-v0.html','./s/g3-l0-v1.html','./s/g3-l0-v2.html','./s/lesson-g1-l0.html','./s/lesson-g2-l0.html','./s/lesson-g3-l0.html'])).then(() => self.skipWaiting())
+  caches.open(C).then((c) => c.addAll(['./','./index.html','./style.css?v=65','./data.js?v=13','./mathx.js?v=2','./transfer.js?v=1','./qudrat.js?v=5','./app.js?v=116','./five-cards.js?v=3','./qr.js?v=1','./manifest.webmanifest','./icon.svg','./favicon.svg'])).then(() => self.skipWaiting())
 ));
 self.addEventListener('activate', (e) => e.waitUntil(
   caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== C).map((k) => caches.delete(k)))).then(() => self.clients.claim())
