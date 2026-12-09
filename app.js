@@ -246,33 +246,9 @@ function norm(s) {
     .replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).toLowerCase();
 }
 const SEARCH = [];
-DATA.grades.forEach((g) => g.lessons.forEach((l, li) => {
-  if (l._gone) return;
-  const lm0 = (typeof LESSON_META !== 'undefined' && LESSON_META) ? LESSON_META[g.id + '/' + li] : null;
-  const lk = ((l.skills && l.skills.length ? l.skills : (lm0 && lm0.skills) || [])).join(' ');
-  l.videos.forEach((v, vi) => { if (v.yt && !v._gone) SEARCH.push({ t: `${v.n} — ${l.title} · ${g.title}`, u: vHash(g, li, vi), k: lk }); });
-  SEARCH.push({ t: `درس ${l.title} — ${g.title}`, u: lHash(g, li), k: lk });
-  if (l.quiz) SEARCH.push({ t: `اختبار درس ${l.title}`, u: '#/test/' + l.quiz, k: lk });
-}));
-DATA.grades.forEach((g) => SEARCH.push({ t: g.title + ' — المنهج المصري', u: `#/g/${g.id}` }));
-SEARCH.push({ t: 'المنهج المصري — الصفوف الإعدادية', u: '#/manhag' });
-QUDURAT_CHAPTERS.forEach((c) => SEARCH.push({ t: c + ' — القدرات الكمي', u: '#/t/qudurat' }));
-LEH_CATS.forEach((c) => SEARCH.push({ t: c + ' — ليه؟', u: '#/t/leh' }));
-SEARCH.push({ t: 'القدرات الكمي — المنهج السعودي', u: '#/t/qudurat' });
-SEARCH.push({ t: 'ليه؟ — رياضيات عامة', u: '#/t/leh' });
-SEARCH.push({ t: LEH_SAMPLE.n + ' — ليه؟ (نموذج)', u: '#/v/' + LEH_SAMPLE.yt });
-chAvail().forEach((c) => SEARCH.push({ t: 'تحدي اليوم: ' + c.title, u: '#/challenge/' + c.id }));
-SEARCH.push({ t: 'اكتشف مستواك — اختبار تشخيصي', u: '#/diagnostic' });
-SEARCH.push({ t: 'إنجازاتي', u: '#/account' });
-SEARCH.push({ t: 'مكتبة الملفات', u: '#/files' });
-LIB_CATS.forEach((c) => SEARCH.push({ t: c.n + ' — مكتبة الملفات', u: '#/files/' + c.id }));
-SEARCH.push({ t: 'مختبر الرياضيات — تجارب تفاعلية', u: '#/lab' });
-SEARCH.push({ t: 'اكتشف النظرية بنفسك — نماذج تفاعلية للنظريات', u: '#/theorems' });
-THEO.models.forEach((m) => SEARCH.push({ t: 'نظرية: ' + m.title + ' — ' + THEO.GR[m.g] + ' · اكتشف النظرية بنفسك', u: '#/theorem/' + m.id }));
-LAB.EXPERIMENTS.forEach((e) => SEARCH.push({ t: 'تجربة: ' + e.title + ' — مختبر الرياضيات', u: '#/lab/' + e.id }));
-SEARCH.push({ t: 'الكتاب التفاعلي — نموذج قوى القوى', u: '#/book' });
+(window.QUDRAT && QUDRAT.skills ? QUDRAT.skills : []).forEach((sk) => SEARCH.push({ t: `المهارة ${sk.n}: ${sk.short || sk.t} — القدرات الكمي`, u: '#/t/qudurat/s/' + sk.n }));
+SEARCH.push({ t: 'القدرات الكمي — كل المهارات', u: '#/t/qudurat' });
 SEARCH.push({ t: 'محفوظاتي', u: '#/saved' });
-SEARCH.push({ t: 'أخطائي — بنك الأخطاء', u: '#/mistakes' });
 const SKINDS = [['all', 'الكل'], ['video', 'فيديو'], ['lesson', 'درس'], ['quiz', 'اختبار'], ['lab', 'تجربة'], ['file', 'ملفات وكتب'], ['other', 'أخرى']];
 function sKind(u) {
   if (/^#\/g\/[^/]+\/l\/\d+\/v\//.test(u) || /^#\/v\//.test(u)) return 'video';
@@ -344,7 +320,7 @@ function shareBtn(title, u, text) {
 function soon() {
   return `<a class="back" href="#/">‹ الرئيسية</a><div class="section-title">قريبًا</div>
   <div class="qcard"><div class="qhead">هذه الميزة قيد التجهيز</div>
-  <p style="font-size:13.5px;line-height:1.9;color:var(--mut);margin:6px 0 0">شغالين على تجهيزها وهتتاح هنا أول ما تخلص. المتاح حاليًا: دروس المنهج المصري والاختبارات والمختبر والكتاب التجريبي وتحدي اليوم — كلها من الصفحة الرئيسية.</p></div>`;
+  <p style="font-size:13.5px;line-height:1.9;color:var(--mut);margin:6px 0 0">شغالين على تجهيزها وهتتاح هنا أول ما تخلص.</p></div>`;
 }
 var HOME_IDS = ['paths', 'challenge', 'tools', 'latest'];
 var HOME_NAMES = { paths: 'مسارات التعلم', challenge: 'تحدي اليوم', tools: 'أدوات التعلم', latest: 'أحدث المحتويات' };
@@ -373,66 +349,19 @@ function homeItems(html) {
   }).join('\n');
 }
 function home() {
-  const last = getLast();
-  const ch = chAvail()[0];
   let h = `
   <div class="searchwrap">
     <div class="searchbar">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-      <input id="q" type="search" placeholder="ابحث عن درس أو مهارة" oninput="saSearch(this.value)" autocomplete="off">
+      <input id="q" type="search" placeholder="ابحث عن مهارة" oninput="saSearch(this.value)" autocomplete="off">
     </div>
     <div id="sres" class="sres"></div>
   </div>`;
-  if (last) h += `
-  <a class="contcard" href="${last.u}">
-    <span class="lbl">استكمل تعلمك</span>
-    <span class="cbr"></span>
-    <span class="t">${esc(last.t)}</span>
-    <span class="go">متابعة ‹</span>
-  </a>`;
-  const B = {};
-  B.paths = `
-  <div class="section-title">مسارات التعلم</div>
+  h += `
+  <div class="section-title">مسار التعلم</div>
   <div class="trio">
-    <a class="p1" href="#/manhag"><span class="ic">${IC.cap}</span><h3>المنهج المصري</h3><span class="st on">متاح الآن</span></a>
-    <a class="p2" href="#/t/leh"><span class="ic">${IC.bulb}</span><h3>ليه؟</h3><span class="st on2">نموذج متاح</span></a>
-    <a class="p3" href="#/t/qudurat"><span class="ic">${IC.sigma}</span><h3>القدرات الكمي</h3><span class="st">قريبًا</span></a>
-  </div>
-`;
-  B.challenge = ch ? `
-  <a class="chcard" href="#/challenge">
-    <span class="ic">${IC.target}</span>
-    <span class="txt"><span class="lbl">${chLabel(ch)} · ${esc(ch.date)}</span><span class="t">${esc(ch.title)}</span></span>
-    <span class="go">ابدأ التحدي</span>
-  </a>
-` : '';
-  B.tools = `
-  <div class="section-title">أدوات التعلم</div>
-  <div class="tools"><div class="grid">
-    <a class="tile" href="#/test"><span class="ic">${IC.quiz}</span><span class="name">الاختبارات والتدريبات</span><span class="st on">نموذج متاح</span></a>
-    <a class="tile" href="#/book"><span class="ic">${IC.book}</span><span class="name">الكتاب التفاعلي</span><span class="st on">نموذج متاح</span></a>
-    <a class="tile" href="#/lab"><span class="ic">${IC.flask}</span><span class="name">مختبر الرياضيات</span><span class="st on2">متاح الآن</span></a>
-    <a class="tile" href="#/theorems"><span class="ic">${IC.flask}</span><span class="name">اكتشف النظرية بنفسك</span><span class="st on2">جديد</span></a>
-    <a class="tile" href="#/diagnostic"><span class="ic">${IC.target || IC.quiz}</span><span class="name">اكتشف مستواك</span><span class="st on2">متاح الآن</span></a>
-    <a class="tile" href="#/files"><span class="ic">${IC.folder}</span><span class="name">مكتبة الملفات</span><span class="st">${LIB_FILES.length ? toArNum(LIB_FILES.length) + ' ملف' : 'بانتظار المحتوى'}</span></a>
-  </div></div>
-`;
-  let lh = `
-  <div class="section-title">أحدث المحتويات</div>`;
-  const latest = [];
-  DATA.grades.forEach((g) => g.lessons.forEach((l, li) => l.videos.forEach((v, vi) => {
-    if (v._gone) return;
-    if (v.yt) latest.push({ t: v.n, s: `${l.title} · ${g.title}`, u: vHash(g, li, vi) });
-  })));
-  latest.slice(-3).reverse().forEach((x) => {
-    lh += `<div class="vrow">${saveBtn(x.u, x.t)}<span class="vn">${esc(x.t)}<span class="vsub">${esc(x.s)}</span></span><a class="play" href="${x.u}">${IC.play} تشغيل</a></div>`;
-  });
-  B.latest = lh;
-  const cfg = (typeof HOMECFG !== 'undefined') ? HOMECFG : { order: ['paths','challenge','tools','latest'], hide: [], soon: [] };
-  cfg.order.forEach((id) => {
-    if (!B[id] || cfg.hide.indexOf(id) >= 0) return;
-    h += (cfg.soon.indexOf(id) >= 0) ? `<div class="section-title">${HOME_NAMES[id]}</div><div class="note">قريبًا</div>` : ((id === 'paths' || id === 'tools') ? homeItems(B[id]) : B[id]);
-  });
+    <a class="p3" href="#/t/qudurat"><span class="ic">${IC.sigma}</span><h3>القدرات الكمي</h3><span class="st on">متاح الآن</span></a>
+  </div>`;
   return noticesHtml() + h;
 }
 function manhag() {
@@ -1518,8 +1447,6 @@ function account() {
     <p style="font-size:13.5px;line-height:1.9;color:var(--mut);margin:6px 0 0">تقدّمك محفوظ على جهازك فقط — بدون تسجيل. إنشاء الحسابات والمزامنة بين الأجهزة قريبًا.</p>
   </div>
   <a class="card" href="#/saved"><span class="chip">${IC.mark}</span><span class="txt"><h2>محفوظاتي</h2><div class="sub">${s} عنصر محفوظ</div></span><span class="arrow">‹</span></a>
-  <a class="card" href="#/mistakes"><span class="chip">!</span><span class="txt"><h2>أخطائي</h2><div class="sub">${m} سؤال للمراجعة</div></span><span class="arrow">‹</span></a>
-  ${last ? `<a class="card" href="${last.u}"><span class="chip">▶</span><span class="txt"><h2>آخر ما شاهدت</h2><div class="sub">${esc(last.t)}</div></span><span class="arrow">‹</span></a>` : ''}
   <div class="section-title">الإعدادات</div>
   <div class="qcard">
     <div class="qhead">المظهر</div>
@@ -1547,7 +1474,7 @@ function account() {
     </div>
   </div>
   ${(() => { const l = jget(ERRKEY, []); return `<div class="qcard"><div class="qhead">سجل الأخطاء التقني</div><p style="font-size:13.5px;line-height:1.9;color:var(--mut);margin:6px 0 0">يحفظ التطبيق على جهازك فقط أحدث الأخطاء البرمجية (حتى 20) (الوقت ونوع الخطأ واسم الملف ورقم السطر، دون نص الرسالة). لا يُرسل تلقائيًا، ولا يتضمن محتوى الصفحات أو ما تكتبه أو ملاحظاتك. الحالي: ${l.length} ${l.length ? '' : '(لا أخطاء)'}</p>${l.length ? '<div class="themerow"><button type="button" class="tbtn" onclick="copyErrLog()">نسخ السجل</button><button type="button" class="tbtn" onclick="clearErrLog()">مسح السجل</button></div>' : ''}</div>`; })()}
-  ${achBlock()}`;
+  `;
 }
 
 function privacy() {
@@ -1632,42 +1559,9 @@ function route() {
   }
   const p = hh.replace(/^#\//, '').split('/').filter(Boolean);
   let html;
-  if (p[0] === 'c' && p[1]) {
-    let fg = null, fi = -1;
-    DATA.grades.forEach((g) => g.lessons.forEach((l, i) => { if (!fg && l.cid && l.cid === p[1] && !l._gone) { fg = g; fi = i; } }));
-    if (fg) { history.replaceState(null, '', lHash(fg, fi)); html = lesson(fg.id, fi); }
-    else html = '<a class="back" href="#/manhag">‹ المنهج المصري</a><div class="note">هذا الدرس غير متاح حاليًا.</div>';
-  } else if (p[0] === 'manhag') html = manhag();
-  else if (p[0] === 'g' && p[2] === 'l' && p[4] === 'v') {
-    const g = DATA.grades.find((x) => x.id === p[1]);
-    const li = findLesson(g, p[3]), vi = li >= 0 ? findVideo(g.lessons[li], p[5]) : -1;
-    if (g && li >= 0 && vi >= 0 && !g.lessons[li]._gone && !g.lessons[li].videos[vi]._gone) { history.replaceState(null, '', vHash(g, li, vi)); html = watch(g.id, li, vi); }
-    else html = '<a class="back" href="#/manhag">‹ المنهج المصري</a><div class="note">هذا الفيديو غير متاح حاليًا.</div>';
-  } else if (p[0] === 'g' && p[2] === 'l') {
-    const g = DATA.grades.find((x) => x.id === p[1]);
-    const li = findLesson(g, p[3]);
-    if (g && li >= 0 && !g.lessons[li]._gone) { history.replaceState(null, '', lHash(g, li)); html = lesson(g.id, li); }
-    else html = '<a class="back" href="#/manhag">‹ المنهج المصري</a><div class="note">هذا الدرس غير متاح حاليًا.</div>';
-  }
-  else if (p[0] === 'g') html = DATA.grades.some((x) => x.id === p[1]) ? grade(p[1]) : '<a class="back" href="#/manhag">‹ المنهج المصري</a><div class="note">هذا الصف غير متاح حاليًا.</div>';
-  else if (p[0] === 't' && p[1] === 'qudurat' && p[2] === 's') html = qudratSkill(+p[3]);
-  else if (p[0] === 't' && p[2] === 'c') html = trackGroup(p[1], +p[3]);
-  else if (p[0] === 't') html = track(p[1]);
-  else if (p[0] === 'test') html = test(p[1]);
-  else if (p[0] === 'bk') html = (p.length > 3 && p[3] !== '') ? bookExtra(p[1], p[2], +p[3]) : bookExtra(p[1], null, +p[2]);
-  else if (p[0] === 'book') html = book();
+  if (p[0] === 't' && p[1] === 'qudurat' && p[2] === 's') html = qudratSkill(+p[3]);
+  else if (p[0] === 't') html = track('qudurat');
   else if (p[0] === 'saved') html = saved();
-  else if (p[0] === 'challenge') html = challenge(p[1]);
-  else if (p[0] === 'diagnostic') html = diag();
-  else if (p[0] === 'certificate') html = certificate();
-  else if (p[0] === 'v' && p[1]) html = watchSample(p[1]);
-  else if (p[0] === 'files' && p[1]) html = filesCat(p[1]);
-  else if (p[0] === 'files') html = filesHome();
-  else if (p[0] === 'theorems') html = THEO.home(IC.flask);
-  else if (p[0] === 'theorem' && p[1]) html = THEO.page(p[1]);
-  else if (p[0] === 'lab' && p[1]) html = LAB.labExp(p[1]);
-  else if (p[0] === 'lab') html = LAB.labHome();
-  else if (p[0] === 'mistakes') html = mistakes();
   else if (p[0] === 'soon') html = soon();
   else if (p[0] === 'privacy') html = privacy();
   else if (p[0] === 'account') html = account();
@@ -1679,16 +1573,13 @@ function route() {
   const sr = document.getElementById('sres');
   if (sr) { sr.classList.remove('open'); sr.innerHTML = ''; }
   document.querySelectorAll('#tabbar a').forEach((a) => a.classList.toggle('active',
-    (p[0] === 'manhag' || p[0] === 'g' || p[0] === 't') ? a.dataset.route === 'manhag'
+    (p[0] === 't') ? a.dataset.route === 'skills'
     : (p[0] === 'saved') ? a.dataset.route === 'saved'
-    : (p[0] === 'theorems' || p[0] === 'theorem') ? a.dataset.route === 'manhag'
-    : (p[0] === 'account' || p[0] === 'mistakes' || p[0] === 'privacy') ? a.dataset.route === 'account'
+    : (p[0] === 'account' || p[0] === 'privacy') ? a.dataset.route === 'account'
     : a.dataset.route === 'home' && p.length === 0));
   const sy = trackNav();
   window.scrollTo(0, sy);
   if (sy) setTimeout(() => window.scrollTo(0, sy), 150);
-  LAB.afterRender(p);
-  THEO.after(p);
 }
 /* One-time migration: rewrite stored positional lesson/video URLs to stable ids
    (saved items, continue-last, mistake origins) so existing references survive
